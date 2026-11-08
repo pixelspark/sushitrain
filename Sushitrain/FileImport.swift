@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this file,
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 import SwiftUI
+import UniformTypeIdentifiers
 @preconcurrency import SushitrainCore
 
 /// Shared by incoming documents and imports into the file browser.
@@ -85,10 +86,50 @@ enum FileImport {
 
 }
 
+/// Most recent association first; each file type/source pair has one destination.
+private struct ImportDestinationAssociation: Codable {
+	let type: String
+	let sourceApplication: String?
+	let folderID: String
+	let prefix: String
+}
+
+private enum ImportDestinationHistory {
+	static func fileType(_ url: URL) -> String? {
+		if let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType,
+			!type.isDynamic, type != .data, type != .item
+		{
+			return type.identifier
+		}
+		let ext = url.pathExtension.lowercased()
+		guard !ext.isEmpty else { return nil }
+		return UTType(filenameExtension: ext).flatMap { $0.isDynamic ? nil : $0.identifier } ?? "extension:" + ext
+	}
+
+	static func candidates(type: String, source: String?, history: [ImportDestinationAssociation])
+		-> [ImportDestinationAssociation]
+	{
+		let matching = history.filter { $0.type == type }
+		guard let source else { return matching }
+		return matching.filter { $0.sourceApplication == source } + matching.filter { $0.sourceApplication != source }
+	}
+
+	static func remember(
+		type: String, source: String?, folderID: String, prefix: String,
+		history: inout [ImportDestinationAssociation]
+	) {
+		history.removeAll { $0.type == type && $0.sourceApplication == source }
+		history.insert(
+			ImportDestinationAssociation(type: type, sourceApplication: source, folderID: folderID, prefix: prefix), at: 0)
+		history = Array(history.prefix(50))
+	}
+}
+
 /// Owns sandbox access while the destination sheet is open, including during startup.
 @Observable @MainActor final class IncomingFiles {
 	private(set) var urls: [URL] = []
 	@ObservationIgnored private var scopedURLs: Set<URL> = []
+	private(set) var sourceApplications: [URL: String] = [:]
 	var isSaving = false
 	var error: String?
 
@@ -96,14 +137,16 @@ enum FileImport {
 		for url in scopedURLs { url.stopAccessingSecurityScopedResource() }
 	}
 
-	func receive(_ url: URL) {
+	func receive(_ url: URL, sourceApplication: String? = nil) {
 		guard url.isFileURL, !urls.contains(url) else { return }
 		if url.startAccessingSecurityScopedResource() { scopedURLs.insert(url) }
 		urls.append(url)
+		sourceApplications[url] = sourceApplication
 	}
 
 	func remove(_ completed: [URL]) {
 		for url in completed {
+			sourceApplications.removeValue(forKey: url)
 			if scopedURLs.remove(url) != nil { url.stopAccessingSecurityScopedResource() }
 		}
 		urls.removeAll { completed.contains($0) }
@@ -174,6 +217,8 @@ private struct IncomingFilesView: View {
 	@State private var prefix = ""
 	@State private var directories: [String] = []
 	@State private var loading = true
+	@State private var userSelectedDestination = false
+	@AppStorage("incomingFileDestinationHistory") private var destinationHistory: [ImportDestinationAssociation] = []
 
 	private var folder: SushitrainFolder? { folders.first { $0.folderID == folderID } }
 
@@ -188,7 +233,18 @@ private struct IncomingFilesView: View {
 					Text("Files to import")
 				}
 				Section {
-					Picker("Folder", selection: $folderID) {
+					Picker(
+						"Folder",
+						selection: Binding(
+							get: { folderID },
+							set: {
+								userSelectedDestination = true
+								folderID = $0
+								prefix = ""
+								directories = []
+								loading = !folderID.isEmpty
+							})
+					) {
 						Text("Select a folder").tag("")
 						ForEach(folders, id: \.folderID) { folder in
 							Text(folder.displayName).tag(folder.folderID)
@@ -198,6 +254,7 @@ private struct IncomingFilesView: View {
 						LabeledContent("Subdirectory", value: prefix.isEmpty ? "/" : prefix)
 						if !prefix.isEmpty {
 							Button("Enclosing directory", systemImage: "arrow.up") {
+								userSelectedDestination = true
 								loading = true
 								prefix = prefix.split(separator: "/").dropLast().joined(separator: "/")
 								if !prefix.isEmpty { prefix += "/" }
@@ -205,6 +262,7 @@ private struct IncomingFilesView: View {
 						}
 						ForEach(loading ? [] : directories, id: \.self) { name in
 							Button {
+								userSelectedDestination = true
 								loading = true
 								prefix += name.withoutEndingSlash + "/"
 							} label: {
@@ -256,18 +314,70 @@ private struct IncomingFilesView: View {
 		#if os(macOS)
 			.frame(minWidth: 440, idealWidth: 500, minHeight: 400, idealHeight: 550)
 		#endif
-		.task {
+		.task(id: incoming.urls) {
 			folders = await appState.folders().filter {
 				$0.exists() && !$0.isPaused() && !$0.isPhotoFolder && !$0.isReceiveEncryptedFolder && $0.localNativeURL != nil
 			}.sorted()
+			guard !Task.isCancelled else { return }
+			await suggestDestination()
+			guard !Task.isCancelled else { return }
 			loading = false
 		}
-		.onChange(of: folderID) {
-			prefix = ""
-			directories = []
-			loading = !folderID.isEmpty
-		}
 		.task(id: folderID + ":" + prefix) { await loadDirectories() }
+	}
+
+	private func suggestDestination() async {
+		guard !userSelectedDestination, !incoming.isSaving, !incoming.urls.isEmpty else { return }
+		folderID = ""
+		prefix = ""
+		// For mixed batches, only suggest a destination if every file agrees.
+		var suggested: ImportDestinationAssociation?
+		for url in incoming.urls {
+			guard let type = ImportDestinationHistory.fileType(url) else { return }
+			var match: ImportDestinationAssociation?
+			for candidate in ImportDestinationHistory.candidates(
+				type: type, source: incoming.sourceApplications[url], history: destinationHistory)
+			{
+				guard let folder = folders.first(where: { $0.folderID == candidate.folderID }) else { continue }
+				let exists = await Task.detached(priority: .utility) {
+					guard folder.exists(), let root = folder.localNativeURL else { return false }
+					if !candidate.prefix.isEmpty {
+						guard let entry = try? folder.getFileInformation(candidate.prefix.withoutEndingSlash),
+							entry.isDirectory(), !entry.isDeleted()
+						else { return false }
+						// Selective folders can contain directories that have not been materialized yet.
+						if (try? folder.checkedIsSelective()) == true { return true }
+					}
+					var isDirectory: ObjCBool = false
+					return FileManager.default.fileExists(
+						atPath: root.appendingPathComponent(candidate.prefix).path,
+						isDirectory: &isDirectory) && isDirectory.boolValue
+				}.value
+				guard !Task.isCancelled, !userSelectedDestination else { return }
+				if exists {
+					match = candidate
+					break
+				}
+			}
+			guard let match else { return }
+			if let suggested, suggested.folderID != match.folderID || suggested.prefix != match.prefix { return }
+			suggested = match
+		}
+		if let suggested {
+			folderID = suggested.folderID
+			prefix = suggested.prefix
+		}
+	}
+
+	private func rememberDestination(for urls: [URL], folderID: String, prefix: String) {
+		var history = destinationHistory
+		for url in urls {
+			guard let type = ImportDestinationHistory.fileType(url) else { continue }
+			ImportDestinationHistory.remember(
+				type: type, source: incoming.sourceApplications[url],
+				folderID: folderID, prefix: prefix, history: &history)
+		}
+		destinationHistory = history
 	}
 
 	private func loadDirectories() async {
@@ -297,10 +407,12 @@ private struct IncomingFilesView: View {
 				_ = try await Task.detached(priority: .utility) {
 					try FileImport.copy(urls, folder: folder, prefix: destination)
 				}.value
+				rememberDestination(for: urls, folderID: folder.folderID, prefix: destination)
 				incoming.remove(urls)
 			}
 			catch let failure as FileImport.Failure {
 				incoming.error = failure.localizedDescription
+				rememberDestination(for: failure.copiedURLs, folderID: folder.folderID, prefix: destination)
 				incoming.remove(failure.copiedURLs)
 			}
 			catch { incoming.error = error.localizedDescription }

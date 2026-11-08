@@ -51,7 +51,15 @@ class QuickActionService: ObservableObject {
 
 		func application(_ application: NSApplication, open urls: [URL]) {
 			Log.info("Received \(urls.count) URLs for import")
-			for url in urls { incomingFiles.receive(url) }
+			// The sender is available for direct open-document Apple events. Do not infer
+			// the original host app when files were forwarded by our share extension.
+			let senderPID = NSAppleEventManager.shared().currentAppleEvent?
+				.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value
+			let sender = senderPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+			let source = sender.flatMap { id in
+				id == Bundle.main.bundleIdentifier || id.hasPrefix((Bundle.main.bundleIdentifier ?? "") + ".") ? nil : id
+			}
+			for url in urls { incomingFiles.receive(url, sourceApplication: source) }
 			presentIncomingFiles()
 		}
 
