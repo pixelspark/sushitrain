@@ -170,6 +170,23 @@ func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockI
 		return cached, nil
 	}
 
+	return outstandingBlocks.download(ctx, blockHashString, func(downloadCtx context.Context) ([]byte, error) {
+		// A prior request may have filled the cache between our first lookup
+		// and registering this download.
+		if cached, ok := blockCache.Get(blockHashString); ok {
+			return cached, nil
+		}
+		buf, err := mp.fetchBlock(downloadCtx, folderID, blockIndex, file)
+		if err == nil {
+			blockCache.Add(blockHashString, buf)
+		}
+		return buf, err
+	})
+}
+
+// fetchBlock performs the peer requests for a block not in the cache or already in flight.
+func (mp *miniPuller) fetchBlock(ctx context.Context, folderID string, blockIndex int, file protocol.FileInfo) ([]byte, error) {
+	block := file.Blocks[blockIndex]
 	attempts, err := mp.blockDownloadAttempts(ctx, folderID, file, blockIndex)
 	if err != nil {
 		return nil, err
@@ -189,7 +206,6 @@ func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockI
 				mp.experiences.set(available.ID, err == nil)
 			}
 			if err == nil {
-				blockCache.Add(blockHashString, buf)
 				return buf, nil
 			}
 			slog.Info("peer download failed", "peerKind", kind, "id", available.ID, "error", err, "bufferSize", len(buf))
