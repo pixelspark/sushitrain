@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"iter"
 	"math"
 	"slices"
 	"sync"
@@ -109,22 +110,15 @@ func (exp *experiences) set(device protocol.DeviceID, wasGood bool) {
 	exp.data[device] = wasGood
 }
 
-// Download a block. Will retry until cancelled, and fail if there is no way a peer will come online to provide us the block
-func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockIndex int, file protocol.FileInfo) ([]byte, error) {
-	block := file.Blocks[blockIndex]
-	blockHashString := base64.StdEncoding.EncodeToString([]byte(block.Hash))
-
-	// Do we have this file in the local cache?
-	if cached, ok := blockCache.Get(blockHashString); ok {
-		slog.Debug("cache hit for block", "hash", blockHashString)
-		return cached, nil
-	}
-
-	availables, err := mp.internals.BlockAvailability(folderID, file, block)
+// blockDownloadAttempts determines availability and yields connected peers in attempt order.
+// Experience is checked lazily so a peer that fails in an earlier pass can be
+// retried in the bad-peer pass. Each iteration starts a new round of attempts.
+func (mp *miniPuller) blockDownloadAttempts(ctx context.Context, folderID string, file protocol.FileInfo, blockIndex int) (iter.Seq2[model.Availability, string], error) {
+	availables, err := mp.internals.BlockAvailability(folderID, file, file.Blocks[blockIndex])
 	if err != nil {
 		return nil, err
 	}
-	if len(availables) < 1 {
+	if len(availables) == 0 {
 		return nil, errors.New("no peer available")
 	}
 
@@ -149,107 +143,62 @@ func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockI
 		}
 	})
 
-	// Attempt to download the block from an available and 'known good' peers first
-	var attempt = 0
-	for {
-		attempt += 1
+	return func(yield func(model.Availability, string) bool) {
+		for _, kind := range []string{"good", "unknown", "bad"} {
+			for _, available := range availables {
+				if ctx.Err() != nil {
+					return
+				}
+
+				good, known := mp.experiences.get(available.ID)
+				matches := (kind == "good" && known && good) ||
+					(kind == "unknown" && !known) ||
+					(kind == "bad" && known && !good)
+				if !matches || !mp.internals.IsConnectedTo(available.ID) {
+					continue
+				}
+				if !yield(available, kind) {
+					return
+				}
+			}
+		}
+	}, nil
+}
+
+// Download a block. Will retry until cancelled, and fail if there is no way a peer will come online to provide us the block
+func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockIndex int, file protocol.FileInfo) ([]byte, error) {
+	block := file.Blocks[blockIndex]
+	blockHashString := base64.StdEncoding.EncodeToString([]byte(block.Hash))
+
+	// Do we have this file in the local cache?
+	if cached, ok := blockCache.Get(blockHashString); ok {
+		slog.Debug("cache hit for block", "hash", blockHashString)
+		return cached, nil
+	}
+
+	attempts, err := mp.blockDownloadAttempts(ctx, folderID, file, blockIndex)
+	if err != nil {
+		return nil, err
+	}
+
+	for attempt := 1; ; attempt++ {
 		slog.Debug("downloadBlock", "attempt", attempt)
 
-		for _, available := range availables {
-			// Check if we were cancelled
-			if err := ctx.Err(); err != nil {
-				return nil, ctx.Err()
+		for available, kind := range attempts {
+			downloadBlockCtx, cancelDownloadBlock := context.WithTimeout(ctx, mp.timeoutFor(&block))
+			slog.Debug("downloadBlock fetch", "peerKind", kind, "blockIndex", blockIndex, "from", available.ID)
+			buf, err := mp.internals.DownloadBlock(downloadBlockCtx, available.ID, folderID, file.Name, blockIndex, block, available.FromTemporary)
+			cancelDownloadBlock()
+
+			// Cancellation of the whole operation is not a failure of the peer.
+			if ctx.Err() == nil {
+				mp.experiences.set(available.ID, err == nil)
 			}
-
-			if exp, ok := mp.experiences.get(available.ID); ok && exp {
-				// Skip devices we're not connected to
-				if !mp.internals.IsConnectedTo(available.ID) {
-					continue
-				}
-
-				downloadBlockCtx, cancelDownloadBlock := context.WithTimeout(ctx, mp.timeoutFor(&block))
-				slog.Debug("downloadBlock fetch good", "blockIndex", blockIndex, "from", available.ID)
-				buf, err := mp.internals.DownloadBlock(downloadBlockCtx, available.ID, folderID, file.Name, int(blockIndex), block, available.FromTemporary)
-				cancelDownloadBlock()
-				// Remember our experience with this peer for next time (if the whole operation wasn't cancelled, which
-				// would cause this call to be cancelled as well and fail with err == context.Canceled)
-				if ctx.Err() == nil {
-					mp.experiences.set(available.ID, err == nil)
-				}
-
-				if err == nil {
-					blockCache.Add(blockHashString, buf)
-					return buf, nil
-				} else {
-					slog.Info("good peer", "id", available.ID, "error", err, "bufferSize", len(buf))
-				}
+			if err == nil {
+				blockCache.Add(blockHashString, buf)
+				return buf, nil
 			}
-		}
-
-		// Failed to download from a good peer, let's try the peers we don't have any experience with
-		for _, available := range availables {
-			// Check if we were cancelled
-			if err := ctx.Err(); err != nil {
-				return nil, ctx.Err()
-			}
-
-			if _, ok := mp.experiences.get(available.ID); !ok {
-				// Skip devices we're not connected to
-				if !mp.internals.IsConnectedTo(available.ID) {
-					continue
-				}
-
-				downloadBlockCtx, cancelDownloadBlock := context.WithTimeout(ctx, mp.timeoutFor(&block))
-				slog.Debug("downloadBlock fetch new", "blockIndex", blockIndex, "from", available.ID)
-				buf, err := mp.internals.DownloadBlock(downloadBlockCtx, available.ID, folderID, file.Name, int(blockIndex), block, available.FromTemporary)
-				cancelDownloadBlock()
-
-				// Remember our experience with this peer for next time (if the whole operation wasn't cancelled, which
-				// would cause this call to be cancelled as well and fail with err == context.Canceled)
-				if ctx.Err() == nil {
-					mp.experiences.set(available.ID, err == nil)
-				}
-
-				if err == nil {
-					blockCache.Add(blockHashString, buf)
-					return buf, nil
-				} else {
-					slog.Info("unknown peer", "id", available.ID, "error", err, "bufferSize", len(buf))
-				}
-			}
-		}
-
-		// Failed to download from a good or unknown peer, let's try the 'bad' peers once again
-		for _, available := range availables {
-			// Check if we were cancelled
-			if err := ctx.Err(); err != nil {
-				return nil, ctx.Err()
-			}
-
-			if exp, ok := mp.experiences.get(available.ID); ok && !exp {
-				// Skip devices we're not connected to
-				if !mp.internals.IsConnectedTo(available.ID) {
-					continue
-				}
-
-				downloadBlockCtx, cancelDownloadBlock := context.WithTimeout(ctx, mp.timeoutFor(&block))
-				slog.Debug("downloadBlock fetch bad", "blockIndex", blockIndex, "from", available.ID)
-				buf, err := mp.internals.DownloadBlock(downloadBlockCtx, available.ID, folderID, file.Name, int(blockIndex), block, available.FromTemporary)
-				cancelDownloadBlock()
-
-				// Remember our experience with this peer for next time (if the whole operation wasn't cancelled, which
-				// would cause this call to be cancelled as well and fail with err == context.Canceled)
-				if ctx.Err() == nil {
-					mp.experiences.set(available.ID, err == nil)
-				}
-
-				if err == nil {
-					blockCache.Add(blockHashString, buf)
-					return buf, nil
-				} else {
-					slog.Info("bad peer", "id", available.ID, "error", err, "bufferSize", len(buf))
-				}
-			}
+			slog.Info("peer download failed", "peerKind", kind, "id", available.ID, "error", err, "bufferSize", len(buf))
 		}
 
 		retryTime := time.Duration(700) * time.Millisecond
