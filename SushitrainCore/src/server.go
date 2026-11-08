@@ -272,25 +272,14 @@ func (e *entryReadSeeker) Read(p []byte) (n int, err error) {
 	// Start pulling those blocks
 	blockSize := int64(e.info.BlockSize())
 	startBlock := e.offset / int64(blockSize)
-	blockCount := ceilDiv(int64(size), blockSize)
-
-	// If we start halfway the first block, we need to fetch another one at the end to make up for it
-	offsetInStartBlock := e.offset % int64(blockSize)
-	if offsetInStartBlock > 0 {
-		blockCount += 1
-	}
+	endBlock := min(ceilDiv(e.offset+size, blockSize), int64(len(e.info.Blocks)))
 
 	var bytesRead int64 = 0
 	folderID := e.entry.Folder.FolderID
 
-	for blockIndex := startBlock; blockIndex < startBlock+blockCount; blockIndex++ {
-		if int(blockIndex) > len(e.info.Blocks)-1 {
-			break
-		}
-
-		// Fetch block
+	blockIndex := startBlock
+	for buf, err := range e.puller.downloadBlocks(e.context, folderID, e.info, int(startBlock), int(endBlock)) {
 		block := e.info.Blocks[blockIndex]
-		buf, err := e.puller.downloadBlock(e.context, folderID, int(blockIndex), e.info)
 		if err != nil {
 			slog.Warn("error downloading block", "blockIndex", blockIndex, "blockCount", len(e.info.Blocks), "cause", err)
 			// We are now sending less content than we promised in the header. The client should reject our response
@@ -322,6 +311,7 @@ func (e *entryReadSeeker) Read(p []byte) (n int, err error) {
 		if e.callback != nil {
 			e.callback(chunkBytes, size)
 		}
+		blockIndex++
 	}
 
 	e.offset += bytesRead

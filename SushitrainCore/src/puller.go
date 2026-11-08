@@ -22,10 +22,14 @@ import (
 // Blocks are between 128 KiB and 16 MiB size, this will use 1 GiB at most
 var blockCache, _ = lru.New[string, []byte](64)
 
+const defaultMaxConcurrentDownloads = 2
+
 type miniPuller struct {
-	measurements *Measurements
-	experiences  *experiences
-	internals    *syncthing.Internals
+	// Maximum downloads per pipeline. Set before starting downloads; zero uses the default.
+	maxConcurrentDownloads int
+	measurements           *Measurements
+	experiences            *experiences
+	internals              *syncthing.Internals
 }
 
 func ClearBlockCache() {
@@ -40,23 +44,12 @@ func (mp *miniPuller) downloadRange(ctx context.Context, m *syncthing.Internals,
 	}
 	blockSize := int64(file.BlockSize())
 	startBlock := offset / int64(blockSize)
-	blockCount := min(ceilDiv(int64(len(dest)), blockSize), int64(len(file.Blocks)))
-
-	// If we start halfway the first block, we need to fetch another one at the end to make up for it
-	offsetInStartBlock := offset % int64(blockSize)
-	if offsetInStartBlock > 0 {
-		blockCount += 1
-	}
+	endBlock := min(ceilDiv(offset+int64(len(dest)), blockSize), int64(len(file.Blocks)))
 
 	var written int64 = 0
-	for blockIndex := startBlock; blockIndex < startBlock+blockCount; blockIndex++ {
-		if int(blockIndex) > len(file.Blocks)-1 {
-			break
-		}
-
-		// Fetch block
+	blockIndex := startBlock
+	for buf, err := range mp.downloadBlocks(ctx, folderID, file, int(startBlock), int(endBlock)) {
 		block := file.Blocks[blockIndex]
-		buf, err := mp.downloadBlock(ctx, folderID, int(blockIndex), file)
 		if err != nil {
 			slog.Warn("error downloading block", "index", blockIndex, "total", len(file.Blocks), "cause", err)
 			return 0, err
@@ -80,6 +73,7 @@ func (mp *miniPuller) downloadRange(ctx context.Context, m *syncthing.Internals,
 
 		copy(dest[written:], buf[bufStart:bufEnd])
 		written += bufEnd - bufStart
+		blockIndex++
 	}
 
 	return written, nil
@@ -213,72 +207,99 @@ func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockI
 
 func newMiniPuller(measurements *Measurements, internals *syncthing.Internals) *miniPuller {
 	return &miniPuller{
-		experiences:  newExperiences(),
-		measurements: measurements,
-		internals:    internals,
+		maxConcurrentDownloads: defaultMaxConcurrentDownloads,
+		experiences:            newExperiences(),
+		measurements:           measurements,
+		internals:              internals,
+	}
+}
+
+// downloadBlocks pipelines the half-open block range [start, end), yielding data in file order.
+func (mp *miniPuller) downloadBlocks(ctx context.Context, folderID string, file protocol.FileInfo, start, end int) iter.Seq2[[]byte, error] {
+	concurrency := mp.maxConcurrentDownloads
+	if concurrency <= 0 {
+		concurrency = defaultMaxConcurrentDownloads
+	}
+	return orderedBlockDownloads(ctx, start, end, concurrency, func(ctx context.Context, index int) ([]byte, error) {
+		return mp.downloadBlock(ctx, folderID, index, file)
+	})
+}
+
+// orderedBlockDownloads bounds both concurrent requests and buffered results.
+// Stopping iteration cancels and joins all outstanding downloads.
+func orderedBlockDownloads(ctx context.Context, start, end, concurrency int, fetch func(context.Context, int) ([]byte, error)) iter.Seq2[[]byte, error] {
+	return func(yield func([]byte, error) bool) {
+		if start >= end {
+			return
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		var wg sync.WaitGroup
+		defer func() {
+			cancel()
+			wg.Wait()
+		}()
+
+		type result struct {
+			data []byte
+			err  error
+		}
+		window := min(max(1, concurrency), end-start)
+		pending := make([]chan result, window)
+		startDownload := func(index int) chan result {
+			ch := make(chan result, 1)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if err := ctx.Err(); err != nil {
+					ch <- result{err: err}
+					return
+				}
+				data, err := fetch(ctx, index)
+				ch <- result{data: data, err: err}
+			}()
+			return ch
+		}
+		for i := range window {
+			pending[i] = startDownload(start + i)
+		}
+
+		for index := start; index < end; index++ {
+			slot := (index - start) % window
+			var downloaded result
+			select {
+			case <-ctx.Done():
+				yield(nil, ctx.Err())
+				return
+			case downloaded = <-pending[slot]:
+			}
+			if downloaded.err != nil {
+				yield(nil, downloaded.err)
+				return
+			}
+			// Refill before yielding so downloading overlaps consumption too.
+			if next := index + window; next < end {
+				pending[slot] = startDownload(next)
+			}
+			if !yield(downloaded.data, nil) {
+				return
+			}
+		}
 	}
 }
 
 func (mp *miniPuller) downloadInto(ctx context.Context, w io.Writer, folderID string, info protocol.FileInfo) error {
-	var wg sync.WaitGroup
-	parallellism := 2
-
-	chans := make([]chan []byte, parallellism)
-	errChan := make(chan error, 1)
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	// Spawn `parallellism` goroutines, each will fetch block i + n*parallellism
-	for threadIndex := range parallellism {
-		chans[threadIndex] = make(chan []byte, 1)
-		go func() {
-			wg.Add(1)
-			defer wg.Done()
-
-			var i = threadIndex
-			for i < len(info.Blocks) {
-				// Check if we were cancelled
-				if err := ctx.Err(); err != nil {
-					slog.Debug("download worker cancelled", "index", i, "threadIndex", threadIndex)
-					return
-				}
-
-				slog.Debug("download block", "index", i, "threadIndex", threadIndex)
-				buf, err := mp.downloadBlock(ctx, folderID, i, info)
-				if err != nil {
-					slog.Debug("download block error", "cause", err, "index", i, "threadIndex", threadIndex)
-					errChan <- err
-					return
-				}
-				slog.Debug("done block", "index", i, "threadIndex", threadIndex)
-				// this will block until the  previous block we produced was read
-				chans[threadIndex] <- buf
-				i += parallellism
-			}
-		}()
-	}
-
-	defer wg.Wait()
-
-	// Read the blocks in order
-	for blockNo, _ := range info.Blocks {
-		select {
-		case err := <-errChan:
-			slog.Info("download into error", "cause", err)
-			cancel()
+	for block, err := range mp.downloadBlocks(ctx, folderID, info, 0, len(info.Blocks)) {
+		if err != nil {
 			return err
-
-		case block := <-chans[blockNo%parallellism]:
-			slog.Debug("download into write", "bytes", len(block))
-			_, err := w.Write(block)
-			if err != nil {
-				slog.Info("download into write error", "cause", err)
-				cancel()
-				return err
-			}
+		}
+		n, err := w.Write(block)
+		if err != nil {
+			return err
+		}
+		if n != len(block) {
+			return io.ErrShortWrite
 		}
 	}
-
 	return nil
 }
 
