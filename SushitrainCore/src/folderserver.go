@@ -258,7 +258,7 @@ func (srv *FolderServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Actually send the file
-	serveEntry(w, r, srv.folderID, stEntry, info, srv.client.app.Internals, srv.client.Measurements, nil)
+	serveEntry(w, r, srv.folderID, stEntry, info, srv.client.app.Internals, srv.client.Measurements, nil, srv.client.ctx)
 }
 
 func (srv *FolderServer) port() int {

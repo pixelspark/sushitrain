@@ -196,7 +196,7 @@ func NewServer(app *syncthing.App, measurements *Measurements, ctx context.Conte
 		}
 
 		// Send file contents to the client
-		serveEntry(w, r, folder, stEntry, info, m, measurements, callback)
+		serveEntry(w, r, folder, stEntry, info, m, measurements, callback, ctx)
 	}))
 
 	if err := server.Listen(); err != nil {
@@ -322,7 +322,7 @@ var _ io.ReadSeeker = &entryReadSeeker{}
 
 type serveCallback func(bytesSent int64, bytesRequested int64)
 
-func serveEntry(w http.ResponseWriter, r *http.Request, folderID string, entry *Entry, info protocol.FileInfo, m *syncthing.Internals, measurements *Measurements, callback serveCallback) {
+func serveEntry(w http.ResponseWriter, r *http.Request, folderID string, entry *Entry, info protocol.FileInfo, m *syncthing.Internals, measurements *Measurements, callback serveCallback, prefetchCtx context.Context) {
 	// Disable caching
 	w.Header().Add("Cache-Control", "no-cache, no-store, must-revalidate")
 	w.Header().Add("Pragma", "no-cache")
@@ -335,5 +335,15 @@ func serveEntry(w http.ResponseWriter, r *http.Request, folderID string, entry *
 
 	mp := newMiniPuller(measurements, m)
 	readSeeker := newEntryReadSeeker(info, mp, entry, r.Context(), callback)
-	http.ServeContent(w, r, entry.info.Name, entry.info.ModTime(), readSeeker)
+	writer := &rangePrefetchResponseWriter{
+		ResponseWriter: w,
+		request:        r,
+		info:           info,
+		prefetch: func(blockIndex int) {
+			if !entry.IsLocallyPresent() {
+				mp.prefetchBlock(prefetchCtx, folderID, blockIndex, info)
+			}
+		},
+	}
+	http.ServeContent(writer, r, entry.info.Name, entry.info.ModTime(), readSeeker)
 }

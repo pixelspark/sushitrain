@@ -184,6 +184,23 @@ func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockI
 	})
 }
 
+const blockPrefetchTimeout = 30 * time.Second
+
+// prefetchBlock warms the shared cache without delaying the response. Use the
+// server context so finishing the HTTP request does not cancel the prefetch.
+func (mp *miniPuller) prefetchBlock(ctx context.Context, folderID string, blockIndex int, file protocol.FileInfo) {
+	if blockIndex < 0 || blockIndex >= len(file.Blocks) || ctx.Err() != nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, blockPrefetchTimeout)
+		defer cancel()
+		if _, err := mp.downloadBlock(ctx, folderID, blockIndex, file); err != nil {
+			slog.Debug("block prefetch failed", "blockIndex", blockIndex, "cause", err)
+		}
+	}()
+}
+
 // fetchBlock performs the peer requests for a block not in the cache or already in flight.
 func (mp *miniPuller) fetchBlock(ctx context.Context, folderID string, blockIndex int, file protocol.FileInfo) ([]byte, error) {
 	block := file.Blocks[blockIndex]
