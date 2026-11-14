@@ -109,6 +109,8 @@ class SushitrainDelegate: NSObject {
 
 	// Number of seconds after which we remind the user that a device hasn't connected in a while
 	@AppStorage("longTimeNoSeeInterval") var longTimeNoSeeInterval = 86400.0 * 2.0  // two days
+	// Per-device overrides, also stored in seconds
+	@AppStorage("longTimeNoSeeDeviceIntervals") var longTimeNoSeeDeviceIntervals: AsJSON<[String: Double]> = AsJSON([:])
 
 	// Whether to ignore certain files by default when scanning for extraneous files (i.e. .DS_Store)
 	@AppStorage("ignoreExtraneousDefaultFiles") var ignoreExtraneousDefaultFiles: Bool = true
@@ -700,6 +702,9 @@ struct SyncState: Equatable {
 
 	nonisolated func getPeersNotSeenForALongTime() async -> [SushitrainPeer] {
 		let interval = await self.userSettings.longTimeNoSeeInterval
+		let deviceIntervals = await MainActor.run {
+			self.userSettings.longTimeNoSeeDeviceIntervals.value ?? [:]
+		}
 		let ignored = await self.userSettings.ignoreLongTimeNoSeeDevices
 
 		let p = await self.peers()
@@ -713,7 +718,8 @@ struct SyncState: Equatable {
 			}
 
 			if let d = $0.lastSeen()?.date() {
-				return -d.timeIntervalSinceNow > interval
+				let deviceInterval = deviceIntervals[$0.deviceID()] ?? interval
+				return -d.timeIntervalSinceNow > deviceInterval
 			}
 			return false
 		}

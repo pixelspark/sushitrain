@@ -259,20 +259,7 @@ struct DeviceView: View {
 				Text("Last seen").badge(Text(lastSeen.formatted()))
 			}
 
-			Toggle(
-				"Warn when device has not connected for a while",
-				isOn: Binding(
-					get: {
-						return !appState.userSettings.ignoreLongTimeNoSeeDevices.contains(self.device.deviceID())
-					},
-					set: { nv in
-						if nv {
-							appState.userSettings.ignoreLongTimeNoSeeDevices.remove(self.device.deviceID())
-						}
-						else {
-							appState.userSettings.ignoreLongTimeNoSeeDevices.insert(self.device.deviceID())
-						}
-					}))
+			DeviceConnectionWarningSettingsView(deviceID: device.deviceID(), userSettings: appState.userSettings)
 		}
 
 		// Device addresses configuration
@@ -318,6 +305,53 @@ struct DeviceView: View {
 		#if os(macOS)
 			.padding(.top, 24)
 		#endif
+	}
+}
+
+private struct DeviceConnectionWarningSettingsView: View {
+	let deviceID: String
+	@ObservedObject var userSettings: AppUserSettings
+
+	var body: some View {
+		Toggle(
+			"Warn when device has not connected for a while",
+			isOn: Binding(
+				get: { !userSettings.ignoreLongTimeNoSeeDevices.contains(deviceID) },
+				set: { enabled in
+					if enabled {
+						userSettings.ignoreLongTimeNoSeeDevices.remove(deviceID)
+					}
+					else {
+						userSettings.ignoreLongTimeNoSeeDevices.insert(deviceID)
+					}
+				}))
+
+		if !userSettings.ignoreLongTimeNoSeeDevices.contains(deviceID) {
+			LabeledContent("Warning interval (hours)") {
+				TextField(
+					"",
+					value: Binding(
+						get: {
+							let interval =
+								userSettings.longTimeNoSeeDeviceIntervals.value?[deviceID]
+								?? userSettings.longTimeNoSeeInterval
+							return interval / 3600.0
+						},
+						set: { hours in
+							let interval = hours * 3600.0
+							guard interval.isFinite, interval > 0 else { return }
+							var intervals = userSettings.longTimeNoSeeDeviceIntervals.value ?? [:]
+							intervals[deviceID] = interval
+							userSettings.longTimeNoSeeDeviceIntervals = AsJSON(intervals)
+						}),
+					format: .number
+				)
+				.multilineTextAlignment(.trailing)
+				#if os(iOS)
+					.keyboardType(.decimalPad)
+				#endif
+			}
+		}
 	}
 }
 

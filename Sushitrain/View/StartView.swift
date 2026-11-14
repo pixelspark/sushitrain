@@ -514,6 +514,11 @@ struct StartView: View {
 				await self.update()
 			}
 		}
+		.onChange(of: userSettings.longTimeNoSeeDeviceIntervals.value) {
+			Task {
+				await self.update()
+			}
+		}
 		.onChange(of: showMaintenance) {
 			Task {
 				await self.update()
