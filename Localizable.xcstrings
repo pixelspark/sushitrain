@@ -18432,53 +18432,6 @@
         }
       }
     },
-    "For edited photos, save the unmodified original, edited image, and AAE adjustment file together. Existing backups are skipped unless you perform a full export." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei bearbeiteten Fotos speichern Sie das unmodifizierte Original, das bearbeitete Bild und die AAE-Anpassungsdatei zusammen. Vorhandene Backups werden übersprungen, es sei denn, Sie führen einen vollständigen Export durch."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para fotos editadas, guarda el original sin modificar, la imagen editada y el archivo de ajuste AAE juntos. Las copias de seguridad existentes se omiten a menos que realices una exportación completa."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per le foto modificate, salva l'originale non modificato, l'immagine modificata e il file di regolazione AAE insieme. I backup esistenti vengono ignorati a meno che tu non esegua un'esportazione completa."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "編集済みの写真については、未編集のオリジナル、編集済みの画像、およびAAE調整ファイルを一緒に保存します。既存のバックアップはスキップされますが、完全なエクスポートを実行する場合は別です。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voor bewerkte foto's sla je het onbewerkte origineel, de bewerkte afbeelding en het AAE-aanpassingsbestand samen op. Bestaande back-ups worden overgeslagen, tenzij je een volledige export uitvoert."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Для редагованих фото збережіть немодифікований оригінал, відредаговане зображення та файл коригувань AAE разом. Існуючі резервні копії пропускаються, якщо ви не виконуєте повний експорт."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "对于编辑过的照片，请将未修改的原件、编辑后的图像和AAE调整文件一起保存。除非您执行完整导出，否则现有备份将被跳过。"
-          }
-        }
-      }
-    },
     "For edited photos, the unmodified original, edited image, and AAE adjustment file are saved together. This will not be done for photos that have already been saved unless a full back-up is performed." : {
       "localizations" : {
         "de" : {
@@ -20505,53 +20458,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如果这是意外情况，请确保其他设备已接受将此文件夹与您的设备同步。"
-          }
-        }
-      }
-    },
-    "If you adjust photos in the Photos app, the adjustments can be saved to an AAE file. Enabling this also saves missing AAE files for previously backed-up items. The exported photos and videos are unchanged." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn Sie Fotos in der Fotos-App bearbeiten, können die Anpassungen in einer AAE-Datei gespeichert werden. Wenn Sie diese Option aktivieren, werden fehlende AAE-Dateien für zuvor gesicherte Elemente ebenfalls gespeichert. Die exportierten Fotos und Videos bleiben unverändert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si ajustas fotos en la aplicación Fotos, los ajustes se pueden guardar en un archivo AAE. Al habilitar esto, también se guardan los archivos AAE que faltan para los elementos respaldados previamente. Las fotos y videos exportados no se modifican."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se modifichi foto nell'app Foto, le modifiche possono essere salvate in un file AAE. Abilitando questa opzione vengono salvati anche i file AAE mancanti per gli elementi precedentemente sottoposti a backup. Le foto e i video esportati rimangono invariati."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真アプリで写真を調整すると、その調整はAAEファイルに保存できます。これを有効にすると、以前にバックアップしたアイテムの不足しているAAEファイルも保存されます。エクスポートされた写真とビデオは変更されません。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Als je foto's aanpast in de Foto's-app, kunnen de aanpassingen worden opgeslagen in een AAE-bestand. Door dit in te schakelen, worden ook ontbrekende AAE-bestanden voor eerder geback-upte items opgeslagen. De geëxporteerde foto's en video's blijven ongewijzigd."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Якщо ви змінюєте фото в застосунку Фотографії, зміни можуть бути збережені в файлі AAE. Увімкнення цього також зберігає відсутні файли AAE для попередньо збережених елементів. Експортовані фото та відео залишаються незмінними."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果您在照片应用中调整照片，调整可以保存到AAE文件。启用此选项也会为以前备份的项目保存缺失的AAE文件。导出的照片和视频不会改变。"
           }
         }
       }
