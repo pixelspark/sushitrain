@@ -6,6 +6,7 @@
 package sushitrain
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/syncthing/syncthing/lib/config"
@@ -141,6 +142,32 @@ func (peer *Peer) IsIntroducer() bool {
 	}
 
 	return peer.deviceConfiguration().Introducer
+}
+
+func (peer *Peer) Compression() string {
+	dc := peer.deviceConfiguration()
+	if dc == nil {
+		return "metadata"
+	}
+	value, _ := dc.Compression.MarshalText()
+	return string(value)
+}
+
+func (peer *Peer) SetCompression(value string) error {
+	var compression config.Compression
+	switch value {
+	case "never":
+		compression = config.CompressionNever
+	case "metadata":
+		compression = config.CompressionMetadata
+	case "always":
+		compression = config.CompressionAlways
+	default:
+		return fmt.Errorf("invalid compression mode: %q", value)
+	}
+	return peer.changeDeviceConfiguration(func(dc *config.DeviceConfiguration) {
+		dc.Compression = compression
+	})
 }
 
 func (peer *Peer) IntroducedBy() *Peer {

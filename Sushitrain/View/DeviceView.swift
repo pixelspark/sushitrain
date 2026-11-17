@@ -27,6 +27,7 @@ struct DeviceView: View {
 	@State private var showAddresses: Bool = false
 	@State private var showConfirmUnlink = false
 	@State private var editSharingWith: SushitrainFolder? = nil
+	@State private var compressionError: ErrorMessage? = nil
 
 	var body: some View {
 		VStack {
@@ -68,6 +69,7 @@ struct DeviceView: View {
 			}
 		}
 		.navigationTitle(!device.exists() || device.name().isEmpty ? device.deviceID() : device.name())
+		.errorAlert($compressionError)
 		.task(id: appState.eventCounter) {
 			await self.update()
 		}
@@ -260,6 +262,27 @@ struct DeviceView: View {
 			}
 
 			DeviceConnectionWarningSettingsView(deviceID: device.deviceID(), userSettings: appState.userSettings)
+		}
+
+		Section {
+			Picker(
+				"Compression",
+				selection: Binding(
+					get: { device.compression() },
+					set: { compression in
+						do {
+							try device.setCompression(compression)
+						}
+						catch {
+							self.compressionError = ErrorMessage(error)
+						}
+					})
+			) {
+				Text("Never").tag("never")
+				Text("Metadata only").tag("metadata")
+				Text("Always").tag("always")
+			}
+			.pickerStyle(.menu)
 		}
 
 		// Device addresses configuration
