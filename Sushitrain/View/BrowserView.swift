@@ -995,7 +995,8 @@ private struct BrowserItemsView: View {
 	private struct ReloadIdentity: Hashable {
 		let folderID: String
 		let prefix: String
-		let state: Int
+		let state: String?
+		let isPaused: Bool
 		let scanRevision: Int
 		let filter: BrowserViewFilterAvailability
 		let sort: BrowserViewSort
@@ -1006,6 +1007,7 @@ private struct BrowserItemsView: View {
 	private var reloadIdentity: ReloadIdentity {
 		ReloadIdentity(
 			folderID: folder.folderID, prefix: prefix, state: folder.folderStateForUpdating,
+			isPaused: folder.isPaused(),
 			scanRevision: appState.folderScanRevisions[folder.folderID, default: 0],
 			filter: filterAvailability, sort: sortOrder, recursive: recursive,
 			hideDotFiles: appState.userSettings.dotFilesHidden)
@@ -1031,14 +1033,25 @@ private struct BrowserItemsView: View {
 	@State private var isLoading = true
 	@State private var showSpinner = false
 	@State private var folderExists = false
-	@State private var folderIsPaused = false
 	@State private var showStatistics = false
 
 	@Environment(\.isSearching) private var isSearching
 
 	var body: some View {
+		let request = reloadIdentity
+		let canRefresh = folderExists && !request.isPaused
 		ZStack {
-			if folderExists {
+			if request.isPaused {
+				ContentUnavailableView(
+					"Folder is paused", systemImage: "pause.fill",
+					description: Text(
+						"Synchronization has been disabled for this folder. Enable it in folder settings to access files."
+					)
+				).onTapGesture {
+					showSettings = true
+				}
+			}
+			else if folderExists {
 				if !isSearching {
 					switch self.viewStyle ?? appState.userSettings.defaultBrowserViewStyle {
 					case .grid:
@@ -1078,7 +1091,9 @@ private struct BrowserItemsView: View {
 			}
 		}
 		.overlay {
-			self.overlayView()
+			if !request.isPaused {
+				self.overlayView()
+			}
 		}
 		.refreshable {
 			await self.rescan()
@@ -1086,7 +1101,7 @@ private struct BrowserItemsView: View {
 		#if os(macOS)
 			.focusedSceneValue(
 				\.browserRefreshActions,
-				folderExists && !isLoading
+				canRefresh && !isLoading
 					? BrowserRefreshActions(
 						refresh: { await self.reload() },
 						rescan: { await self.rescan() })
@@ -1097,15 +1112,15 @@ private struct BrowserItemsView: View {
 				Task {
 					await self.reload()
 				}
-			}.disabled(!folderExists)
+			}.disabled(!canRefresh)
 
 			Button("Rescan subdirectory") {
 				Task {
 					await self.rescan()
 				}
-			}.disabled(!folderExists)
+			}.disabled(!canRefresh)
 		}
-		.task(id: reloadIdentity) {
+		.task(id: request) {
 			await self.reload()
 		}
 		.onChange(of: appState.eventCounter) {
@@ -1264,17 +1279,7 @@ private struct BrowserItemsView: View {
 		}
 		else if isEmpty {
 			if self.prefix == "" {
-				if folderIsPaused {
-					ContentUnavailableView(
-						"Synchronization disabled", systemImage: "pause.fill",
-						description: Text(
-							"Synchronization has been disabled for this folder. Enable it in folder settings to access files."
-						)
-					).onTapGesture {
-						showSettings = true
-					}
-				}
-				else if self.folder.connectedPeerCount() == 0 {
+				if self.folder.connectedPeerCount() == 0 {
 					ContentUnavailableView(
 						"Not connected", systemImage: "network.slash",
 						description: Text(
@@ -1325,6 +1330,7 @@ private struct BrowserItemsView: View {
 	}
 
 	private func rescan() async {
+		guard !folder.isPaused() else { return }
 		Log.info("Rescan subdir \(self.prefix)")
 		try? self.folder.rescanSubdirectory(self.prefix)
 		await self.reload()
@@ -1336,9 +1342,16 @@ private struct BrowserItemsView: View {
 		self.reloadGeneration = generation
 		let request = self.reloadIdentity
 		let folder = self.folder
-		self.isLoading = true
 		self.showSpinner = false
 		self.loadError = nil
+		if request.isPaused {
+			self.files = []
+			self.subdirectories = []
+			self.hasExtraneousFiles = false
+			self.isLoading = false
+			return
+		}
+		self.isLoading = true
 		let loadingSpinnerTask = Task {
 			try await Task.sleep(nanoseconds: 300_000_000)
 			if !Task.isCancelled && self.reloadGeneration == generation && self.isLoading {
@@ -1348,10 +1361,10 @@ private struct BrowserItemsView: View {
 		defer { loadingSpinnerTask.cancel() }
 
 		do {
-			let (exists, paused, newSubdirectories, newFiles) = try await Task.detached {
+			let (exists, newSubdirectories, newFiles) = try await Task.detached {
 				dispatchPrecondition(condition: .notOnQueue(.main))
 				guard folder.exists() else {
-					return (false, false, [SushitrainEntry](), [SushitrainEntry]())
+					return (false, [SushitrainEntry](), [SushitrainEntry]())
 				}
 				var dirNames = try folder.list(request.prefix, directories: true, recurse: false).asArray()
 					.sorted(by: { $0.compare($1, options: .numeric) == .orderedAscending })
@@ -1368,14 +1381,13 @@ private struct BrowserItemsView: View {
 					files = files.filter { $0.isLocallyPresent() }
 					directories = directories.filter { $0.isLocallyPresent() }
 				}
-				return (true, folder.isPaused(), directories, files)
+				return (true, directories, files)
 			}.value
 
 			// Detached work can finish after cancellation or after a newer refresh.
 			guard !Task.isCancelled, self.reloadGeneration == generation else { return }
 			self.isLoading = false
 			self.folderExists = exists
-			self.folderIsPaused = paused
 			if self.isEmpty || self.viewStyle != .grid {
 				self.files = newFiles
 				self.subdirectories = newSubdirectories
@@ -1451,16 +1463,12 @@ private struct BrowserItemsView: View {
 }
 
 extension SushitrainFolder {
-	fileprivate var folderStateForUpdating: Int {
+	fileprivate var folderStateForUpdating: String? {
 		if !self.exists() {
-			return -1
+			return nil
 		}
 		var error: NSError? = nil
-		let state = self.state(&error)
-		var hasher = Hasher()
-		hasher.combine(state)
-		hasher.combine(self.isPaused())
-		return hasher.finalize()
+		return self.state(&error)
 	}
 }
 
