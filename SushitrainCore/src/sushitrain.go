@@ -978,7 +978,9 @@ func (clt *Client) AddFolder(folderID string, folderPath string, createAsOnDeman
 	} else {
 		folderConfig.Path = folderPath
 	}
-	folderConfig.Paused = false
+	// Keep the folder stopped until its initial ignores have been written.
+	// Otherwise Syncthing can start syncing before SetIgnores takes effect.
+	folderConfig.Paused = !createAsReceiveEncrypted
 
 	if createAsReceiveEncrypted {
 		folderConfig.Type = config.FolderTypeReceiveEncrypted
@@ -994,15 +996,25 @@ func (clt *Client) AddFolder(folderID string, folderPath string, createAsOnDeman
 
 	if !createAsReceiveEncrypted {
 		// Set default ignores for on-demand sync
+		var ignores []string
 		if createAsOnDemand {
-			return clt.app.Internals.SetIgnores(folderID, []string{"*"})
-		} else {
-			// Create empty .stignore anyway because there may be an old one lingering around
-			return clt.app.Internals.SetIgnores(folderID, []string{})
+			ignores = []string{"*"}
 		}
-	} else {
-		return nil
+		// Create empty .stignore for full sync too, replacing any old one.
+		if err := clt.app.Internals.SetIgnores(folderID, ignores); err != nil {
+			// Leave the folder paused if its ignores could not be initialized.
+			return err
+		}
+		return clt.changeConfiguration(func(cfg *config.Configuration) {
+			folder, _, ok := cfg.Folder(folderID)
+			if !ok {
+				return
+			}
+			folder.Paused = false
+			cfg.SetFolder(folder)
+		})
 	}
+	return nil
 }
 
 func (clt *Client) SetNATEnabled(enabled bool) error {
