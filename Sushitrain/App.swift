@@ -44,8 +44,16 @@ struct SushitrainApp: App {
 
 		// Find out all the relevant locations we need to access
 		let configDirectory = Self.configDirectoryURL()
-		let documentsDirectory = try! FileManager.default.url(
-			for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+
+		// When 'choose config' is enabled, also don't use the application's default documents folder
+		let documentsDirectory: URL
+		if ProcessInfo.processInfo.environment["SUSHITRAIN_CHOOSE_CONFIG"] != nil {
+			documentsDirectory = configDirectory.appendingPathComponent("Documents", isDirectory: true)
+		}
+		else {
+			documentsDirectory = try! FileManager.default.url(
+				for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+		}
 		let documentsPath = documentsDirectory.path(percentEncoded: false)
 		let configPath = configDirectory.path(percentEncoded: false)
 		let enableLoggingToFile = UserDefaults.standard.bool(forKey: "loggingEnabled")
