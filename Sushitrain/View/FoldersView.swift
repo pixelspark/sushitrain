@@ -113,7 +113,7 @@ private struct FoldersSection: View {
 	var body: some View {
 		Section(isExpanded: $isExpanded) {
 			ForEach(folders, id: \.self.folderID) { (folder: SushitrainFolder) in
-				if !userSettings.hideHiddenFolders || folder.isHidden == false {
+				if !userSettings.hideHiddenFolders || folder.isHidden != true {
 					NavigationLink(value: Route.folder(folderID: folder.folderID, prefix: nil)) {
 						if folder.isPaused() {
 							Label(folder.displayName, systemImage: folder.systemImage)
@@ -264,6 +264,8 @@ struct FoldersList: View {
 		let folders = await appState.folders().sorted(by: {
 			$0.displayName.compare($1.displayName, options: .numeric) == .orderedAscending
 		})
+		// A newer event may have started another refresh while folders were being fetched.
+		guard !Task.isCancelled else { return }
 		self.foldersByGroup = Dictionary(grouping: folders, by: { $0.group() })
 
 		if self.foldersByGroup[""] != nil {

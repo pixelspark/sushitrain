@@ -474,7 +474,7 @@ struct SushitrainApp: App {
 		}
 
 		private func update() async {
-			self.folders = await appState.folders().filter { $0.isHidden == false }.sorted()
+			self.folders = await appState.folders().filter { $0.isHidden != true }.sorted()
 		}
 
 		private var menuIcon: String {

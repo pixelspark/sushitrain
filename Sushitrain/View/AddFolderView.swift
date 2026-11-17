@@ -351,6 +351,9 @@ struct AddFolderView: View {
 				}
 			}
 
+			// Refresh folder lists even if subsequent setup fails after the folder was created.
+			defer { appState.changePublisher.send() }
+
 			if let folder = appState.client.folder(withID: self.adding.folderID) {
 				if folder.isRegularFolder {
 					// By default, exclude from backup
