@@ -324,7 +324,7 @@ private struct FileMediaPlayer: View {
 		do {
 			let url = file.localNativeFileURL ?? URL(string: self.file.onDemandURL())!
 			let avAsset = AVURLAsset(url: url)
-			Log.warn("StartPlayer file=\(file.fileName()) url=\(url)")
+
 			if try await avAsset.load(.isPlayable) {
 				let player = AVPlayer(playerItem: AVPlayerItem(asset: avAsset))
 				// TODO: External playback requires us to use http://devicename.local:xxx/file/.. URLs rather than http://localhost.
