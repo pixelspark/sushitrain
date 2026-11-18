@@ -61,9 +61,9 @@ struct FileViewerView: View {
 					.scrollTargetBehavior(.viewAligned)
 					.scrollPosition(id: $file, anchor: .center)
 				}
-				// Extend the preview behind the bars, while the enclosing navigation stack
-				// keeps its toolbar inside the device's safe area (also in landscape).
-				.ignoresSafeArea(.container)
+				// Keep audio controls above the home indicator. Other previews extend
+				// behind the bars, while the navigation toolbar stays in the safe area.
+				.ignoresSafeArea(.container, edges: file?.isAudio == true ? [.top, .horizontal] : .all)
 				.toolbar {
 					if let file = self.file {
 						self.toolbarContent(file: file)
