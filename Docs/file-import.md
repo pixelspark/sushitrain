@@ -10,8 +10,13 @@ On macOS, `SynctrainShare` provides the Share-menu entry. It copies each item
 provider representation to the shared App Group cache before its callback
 returns, then opens those URLs with the containing app. The main app performs
 destination selection and importing. The extension is built and embedded only
-on macOS. Temporary representations are retained for the main app to read and
-are subject to the operating system's cache cleanup.
+on macOS. Staged copies are deleted after successful copying or cancellation; failed
+copies remain queued for retry. The extension also removes staged copies if
+preparing or handing off a share fails. Only UUID-named staging directories directly
+inside the App Group cache are eligible for deletion; original files are untouched.
+On app startup and receipt of incoming files, abandoned staging directories older
+than seven days are removed, excluding files currently queued for import. This
+also cleans up leftovers from crashes and older versions.
 
 On iOS, this uses file-based Open In sharing, not a Share extension. Source apps
 must offer a file handoff; sharing arbitrary Photos selections, text, or web links

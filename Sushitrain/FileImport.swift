@@ -133,6 +133,10 @@ private enum ImportDestinationHistory {
 	var isSaving = false
 	var error: String?
 
+	init() {
+		ShareStaging.removeAbandoned(excluding: [])
+	}
+
 	deinit {
 		for url in scopedURLs { url.stopAccessingSecurityScopedResource() }
 	}
@@ -142,10 +146,12 @@ private enum ImportDestinationHistory {
 		if url.startAccessingSecurityScopedResource() { scopedURLs.insert(url) }
 		urls.append(url)
 		sourceApplications[url] = sourceApplication
+		ShareStaging.removeAbandoned(excluding: urls)
 	}
 
 	func remove(_ completed: [URL]) {
 		for url in completed {
+			ShareStaging.remove(url)
 			sourceApplications.removeValue(forKey: url)
 			if scopedURLs.remove(url) != nil { url.stopAccessingSecurityScopedResource() }
 		}

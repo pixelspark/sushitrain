@@ -25,30 +25,39 @@ final class ShareViewController: NSViewController {
 		guard !started else { return }
 		started = true
 		Task {
+			var urls: [URL] = []
 			var phase = "Reading shared files"
+			
 			do {
 				let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
 				let providers = items.flatMap { $0.attachments ?? [] }
-				var urls: [URL] = []
 				Self.logger.notice("Share request received with \(providers.count) attachments")
+				
 				phase = "Preparing shared files"
 				for provider in providers {
 					urls.append(try await Self.stage(provider))
 				}
+				
 				guard !urls.isEmpty else { throw CocoaError(.fileReadUnsupportedScheme) }
 				// Extensions live inside App.app/Contents/PlugIns/Extension.appex.
 				let appURL = Bundle.main.bundleURL.deletingLastPathComponent()
 					.deletingLastPathComponent().deletingLastPathComponent()
 				let configuration = NSWorkspace.OpenConfiguration()
 				configuration.activates = true
+				
 				phase = "Opening Synctrain"
 				Self.logger.notice("Opening app with \(urls.count) staged files")
 				_ = try await NSWorkspace.shared.open(urls, withApplicationAt: appURL, configuration: configuration)
 				extensionContext?.completeRequest(returningItems: nil)
 			}
 			catch {
+				for url in urls {
+					ShareStaging.remove(url)
+				}
+				
 				let detail = "\(phase): \(error.localizedDescription) (\((error as NSError).domain), \((error as NSError).code))"
 				Self.logger.error("Share failed: \(detail, privacy: .public)")
+				
 				let alert = NSAlert()
 				alert.messageText = String(localized: "Cannot import files")
 				alert.informativeText = detail
@@ -64,13 +73,18 @@ final class ShareViewController: NSViewController {
 			return try await withCheckedThrowingContinuation { continuation in
 				provider.loadObject(ofClass: NSURL.self) { item, error in
 					do {
-						if let error { throw error }
+						if let error {
+							throw error
+						}
+						
 						guard let url = item as? URL, url.isFileURL else {
 							throw CocoaError(.fileReadUnsupportedScheme)
 						}
 						continuation.resume(returning: try copyToTemporaryDirectory(url))
 					}
-					catch { continuation.resume(throwing: error) }
+					catch {
+						continuation.resume(throwing: error)
+					}
 				}
 			}
 		}
@@ -78,32 +92,46 @@ final class ShareViewController: NSViewController {
 			let type = provider.registeredTypeIdentifiers.first(where: {
 				UTType($0)?.conforms(to: .data) == true
 			})
-		else { throw CocoaError(.fileReadUnsupportedScheme) }
+		else {
+			throw CocoaError(.fileReadUnsupportedScheme)
+		}
+		
 		return try await withCheckedThrowingContinuation { continuation in
 			provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
 				do {
-					if let error { throw error }
-					guard let url else { throw CocoaError(.fileNoSuchFile) }
+					if let error {
+						throw error
+					}
+					
+					guard let url else {
+						throw CocoaError(.fileNoSuchFile)
+					}
+					
 					continuation.resume(returning: try copyToTemporaryDirectory(url))
 				}
-				catch { continuation.resume(throwing: error) }
+				catch {
+					continuation.resume(throwing: error)
+				}
 			}
 		}
 	}
 
 	nonisolated private static func copyToTemporaryDirectory(_ source: URL) throws -> URL {
-		guard
-			let appGroup = Bundle.main.object(forInfoDictionaryKey: "SynctrainAppGroup") as? String,
-			let sharedCacheDirectory = FileManager.default.containerURL(
-				forSecurityApplicationGroupIdentifier: appGroup)?
-				.appendingPathComponent("Library/Caches", isDirectory: true)
-		else {
+		guard let sharedCacheDirectory = ShareStaging.cacheDirectory else {
 			throw CocoaError(.fileNoSuchFile)
 		}
+		
 		let directory = sharedCacheDirectory.appendingPathComponent("SynctrainShare-" + UUID().uuidString)
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		let destination = directory.appendingPathComponent(source.lastPathComponent)
-		try FileImportCopy.copy(source, to: destination)
-		return destination
+		
+		do {
+			try FileImportCopy.copy(source, to: destination)
+			return destination
+		}
+		catch {
+			ShareStaging.remove(destination)
+			throw error
+		}
 	}
 }
