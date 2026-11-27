@@ -148,7 +148,8 @@ enum ContinuedTaskType {
 				UIApplication.didBecomeActiveNotification, Notification.Name.NSProcessInfoPowerStateDidChange,
 			] {
 				NotificationCenter.default.publisher(for: name)
-					.sink { [weak self] _ in
+					// Power-state notifications can arrive off the main actor. Keep the sink nonisolated.
+					.sink { @Sendable [weak self] _ in
 						Task { @MainActor [weak self] in self?.refreshBackgroundAvailability() }
 					}
 					.store(in: &availabilityObservers)
