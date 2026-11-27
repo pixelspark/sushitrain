@@ -519,7 +519,16 @@ struct PhotoBackupTimeZoneView: View {
 		Picker("Use time zone", selection: $timeZone) {
 			Text("Current").tag(PhotoBackupTimeZone.current)
 			Text("GMT").tag(PhotoBackupTimeZone.specific(timeZone: TimeZone.gmt.identifier))
-			Text(localTimeZone.description).tag(PhotoBackupTimeZone.specific(timeZone: localTimeZone.identifier))
+			if localTimeZone.identifier != TimeZone.gmt.identifier {
+				Text(localTimeZone.description).tag(PhotoBackupTimeZone.specific(timeZone: localTimeZone.identifier))
+			}
+
+			// Keep a saved time zone selectable after the device moves to another time zone.
+			if case .specific(timeZone: let identifier) = timeZone,
+				identifier != TimeZone.gmt.identifier, identifier != localTimeZone.identifier
+			{
+				Text(identifier).tag(PhotoBackupTimeZone.specific(timeZone: identifier))
+			}
 		}
 		.pickerStyle(.menu)
 	}
