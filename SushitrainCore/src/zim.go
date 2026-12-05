@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -75,7 +76,7 @@ func (srv *FolderServer) zimHandler(ctx context.Context) http.Handler {
 		}
 		puller := newMiniPuller(srv.client.Measurements, srv.client.app.Internals)
 		return zim.NewReader(&zimEntryReader{entry, puller, ctx}, entry.Size())
-	})
+	}, slog.Default().With("folderID", srv.folderID, "archive", srv.subdirectory))
 }
 
 // Each read gets its own seek position; the existing puller shares cached blocks.
@@ -97,10 +98,11 @@ func (r *zimEntryReader) ReadAt(p []byte, off int64) (int, error) {
 	return io.ReadFull(reader, p)
 }
 
-func newZIMHandler(open func() (*zim.Archive, error)) http.Handler {
+func newZIMHandler(open func() (*zim.Archive, error), logger *slog.Logger) http.Handler {
 	var mutex sync.Mutex
 	var archive *zim.Archive
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		logger := logger.With("method", r.Method, "path", r.URL.Path)
 		// Retry failed opens (for example after a peer reconnects).
 		mutex.Lock()
 		var err error
@@ -110,7 +112,7 @@ func newZIMHandler(open func() (*zim.Archive, error)) http.Handler {
 		a := archive
 		mutex.Unlock()
 		if err != nil {
-			zimHTTPError(w, err)
+			zimHTTPError(w, logger, "open archive", err)
 			return
 		}
 
@@ -129,7 +131,7 @@ func newZIMHandler(open func() (*zim.Archive, error)) http.Handler {
 			entry, err = entry.Resolve()
 		}
 		if err != nil {
-			zimHTTPError(w, err)
+			zimHTTPError(w, logger, "resolve entry", err)
 			return
 		}
 		// Use the canonical URL so relative resources resolve against the target.
@@ -140,23 +142,48 @@ func newZIMHandler(open func() (*zim.Archive, error)) http.Handler {
 		}
 		content, err := entry.ContentReader()
 		if err != nil {
-			zimHTTPError(w, err)
+			zimHTTPError(w, logger, "open content", err)
 			return
 		}
 		reader, ok := content.(io.ReadSeeker)
 		if !ok {
-			zimHTTPError(w, errors.New("ZIM content reader does not support seeking"))
+			zimHTTPError(w, logger, "seek content", errors.New("ZIM content reader does not support seeking"))
 			return
 		}
 		w.Header().Set("Content-Type", entry.MIMEType())
-		http.ServeContent(w, r, entry.Path(), time.Time{}, reader)
+		http.ServeContent(w, r, entry.Path(), time.Time{}, &zimLoggingReader{ReadSeeker: reader, logger: logger})
 	})
 }
 
-func zimHTTPError(w http.ResponseWriter, err error) {
+func zimHTTPError(w http.ResponseWriter, logger *slog.Logger, operation string, err error) {
 	status := http.StatusInternalServerError
 	if errors.Is(err, zim.ErrNotFound) {
 		status = http.StatusNotFound
+	} else {
+		logger.Error("ZIM request failed", "operation", operation, "status", status, "cause", err)
 	}
 	http.Error(w, err.Error(), status)
+}
+
+// ServeContent can encounter errors after opening the content, including while
+// seeking to determine its size or streaming a decompressed cluster.
+type zimLoggingReader struct {
+	io.ReadSeeker
+	logger *slog.Logger
+}
+
+func (r *zimLoggingReader) Read(p []byte) (int, error) {
+	n, err := r.ReadSeeker.Read(p)
+	if err != nil && err != io.EOF {
+		r.logger.Error("ZIM request failed", "operation", "read content", "cause", err)
+	}
+	return n, err
+}
+
+func (r *zimLoggingReader) Seek(offset int64, whence int) (int64, error) {
+	pos, err := r.ReadSeeker.Seek(offset, whence)
+	if err != nil {
+		r.logger.Error("ZIM request failed", "operation", "seek content", "offset", offset, "whence", whence, "cause", err)
+	}
+	return pos, err
 }
