@@ -260,16 +260,20 @@ struct SyncState: Equatable {
 
 		self.changeCancellable = self.changePublisher.throttle(
 			for: .seconds(0.5), scheduler: RunLoop.main, latest: true
-		).sink { [weak self] _ in
-			if let s = self {
-				s.eventCounter += 1
-				s.update()
+		).sink { @Sendable [weak self] _ in
+			Task { @MainActor [weak self] in
+				if let s = self {
+					s.eventCounter += 1
+					s.update()
+				}
 			}
 		}
 
 		// Listen for changes in user settings
 		self.settingsCancellable = self.userSettings.objectWillChange.sink { [weak self] in
-			self?.onSettingsWillChange()
+			Task { @MainActor [weak self] in
+				self?.onSettingsWillChange()
+			}
 		}
 
 		// Listen for power state changes
