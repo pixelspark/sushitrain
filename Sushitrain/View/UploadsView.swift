@@ -90,6 +90,13 @@ struct UploadsView: View {
 			}
 		}
 		.navigationTitle("Sending files")
+		.toolbar {
+			ToolbarItem(placement: .primaryAction) {
+				Button("Refresh", systemImage: "arrow.clockwise") {
+					self.update()
+				}
+			}
+		}
 		.task(id: appState.eventCounter) {
 			self.update()
 		}
