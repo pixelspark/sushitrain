@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 type stackedHandler struct {
@@ -42,6 +43,7 @@ func (s *stackedHandler) WithGroup(name string) slog.Handler {
 var _ slog.Handler = (*stackedHandler)(nil)
 
 type logTail struct {
+	mutex    sync.Mutex
 	lines    []string
 	maxLines int
 	lastLine int
@@ -51,11 +53,13 @@ func newLogTail(maxLines int) *logTail {
 	return &logTail{
 		lines:    make([]string, maxLines),
 		maxLines: maxLines,
-		lastLine: maxLines,
+		lastLine: maxLines - 1,
 	}
 }
 
 func (lt *logTail) append(line string) {
+	lt.mutex.Lock()
+	defer lt.mutex.Unlock()
 	lt.lastLine += 1
 	lt.lastLine %= lt.maxLines
 	lt.lines[lt.lastLine] = line
@@ -75,6 +79,8 @@ func redactLog(line string) string {
 }
 
 func (lt *logTail) write(to io.Writer, redact bool) error {
+	lt.mutex.Lock()
+	defer lt.mutex.Unlock()
 	startIndex := (lt.lastLine + 1) % lt.maxLines
 	for i := startIndex; i < lt.maxLines; i++ {
 		line := lt.lines[i]
@@ -89,7 +95,7 @@ func (lt *logTail) write(to io.Writer, redact bool) error {
 		}
 	}
 
-	for i := 0; i < lt.lastLine; i++ {
+	for i := 0; i <= lt.lastLine; i++ {
 		line := lt.lines[i]
 		if len(line) > 0 {
 			if redact {
