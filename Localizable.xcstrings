@@ -46622,6 +46622,52 @@
         }
       }
     },
+    "When enabled, hidden folders will be hidden in the folder list again each time the app becomes active or inactive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn aktiviert, werden versteckte Ordner jedes Mal, wenn die App aktiv oder inaktiv wird, erneut in der Ordnerliste ausgeblendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando está activada, las carpetas ocultas se ocultarán de nuevo en la lista de carpetas cada vez que la aplicación se active o desactive."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando abilitato, le cartelle nascoste verranno nuovamente nascoste nell'elenco delle cartelle ogni volta che l'app diventa attiva o inattiva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有効にすると、アプリがアクティブまたは非アクティブになるたびに、非表示フォルダはフォルダリストで再び隠されます。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wanneer ingeschakeld, worden verborgen mappen weer verborgen in de mappenlijst telkens wanneer de app actief of inactief wordt."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо ввімкнено, приховані папки будуть знову приховані у списку папок щоразу, коли додаток стає активним або неактивним."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启用后，每次应用程序变为活动或非活动状态时，隐藏文件夹将在文件夹列表中再次隐藏。"
+          }
+        }
+      }
+    },
     "When enabled, hidden folders will be hidden in the folder list again each time the app comes to the foreground." : {
       "localizations" : {
         "de" : {

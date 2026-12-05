@@ -1131,14 +1131,18 @@ struct ViewSettingsView: View {
 				)
 			}
 
-			#if os(iOS)
-				Section {
-					Toggle("Automatically hide hidden folders", isOn: userSettings.$rehideHiddenFoldersOnActivate)
-				} footer: {
+			Section {
+				Toggle("Automatically hide hidden folders", isOn: userSettings.$rehideHiddenFoldersOnActivate)
+			} footer: {
+				#if os(macOS)
+					Text(
+						"When enabled, hidden folders will be hidden in the folder list again each time the app becomes active or inactive."
+					)
+				#else
 					Text(
 						"When enabled, hidden folders will be hidden in the folder list again each time the app comes to the foreground.")
-				}
-			#endif
+				#endif
+			}
 		}
 		.navigationTitle("View settings")
 		#if os(iOS)

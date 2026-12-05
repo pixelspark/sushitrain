@@ -6,6 +6,9 @@
 import SushitrainCore
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+	import Combine
+#endif
 
 struct MainView: View {
 	@Environment(AppState.self) private var appState
@@ -302,6 +305,16 @@ private struct ContentView: View {
 				}
 			#endif
 		}
+		#if os(macOS)
+			.onReceive(
+				NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+					.merge(with: NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification))
+			) { _ in
+				if self.appState.userSettings.rehideHiddenFoldersOnActivate {
+					self.leaveHiddenFolder()
+				}
+			}
+		#endif
 
 		.alert(isPresented: Binding.isNotNil($error)) {
 			Alert(
@@ -442,27 +455,44 @@ private struct ContentView: View {
 	}
 
 	private func leaveHiddenFolder() {
-		if case .folder(folderID: let folderID, prefix: _) = topLevelRoute {
-			if let folder = self.appState.client.folder(withID: folderID) {
-				if folder.isHidden == true {
-					Log.info("we are currently in a hidden folder, move out of it")
-					self.topLevelRoute = .start
+		#if os(macOS)
+			// Check the whole navigation stack, including files opened directly from bookmarks.
+			let routes = [topLevelRoute].compactMap { $0 } + foldersTabRouteManager.route
+			let containsHiddenFolder = routes.contains { route in
+				switch route {
+				case .folder(let folderID, _), .file(let folderID, _):
+					return appState.client.folder(withID: folderID)?.isHidden == true
+				default:
+					return false
 				}
 			}
-		}
-
-		#if os(iOS)
-			for route in self.foldersTabRouteManager.route {
-				// Is the folder tab inside a folder that is hidden? Then move out of it
-				if case .folder(folderID: let folderID, prefix: _) = route {
-					if let folder = self.appState.client.folder(withID: folderID) {
-						if folder.isHidden == true {
-							Log.info("we are currently in a hidden folder, move out of it")
-							self.foldersTabRouteManager.route = []
-						}
+			if containsHiddenFolder {
+				self.foldersTabRouteManager.route = []
+				self.topLevelRoute = .start
+			}
+		#else
+			if case .folder(folderID: let folderID, prefix: _) = topLevelRoute {
+				if let folder = self.appState.client.folder(withID: folderID) {
+					if folder.isHidden == true {
+						Log.info("we are currently in a hidden folder, move out of it")
+						self.topLevelRoute = .start
 					}
 				}
 			}
+
+			#if os(iOS)
+				for route in self.foldersTabRouteManager.route {
+					// Is the folder tab inside a folder that is hidden? Then move out of it
+					if case .folder(folderID: let folderID, prefix: _) = route {
+						if let folder = self.appState.client.folder(withID: folderID) {
+							if folder.isHidden == true {
+								Log.info("we are currently in a hidden folder, move out of it")
+								self.foldersTabRouteManager.route = []
+							}
+						}
+					}
+				}
+			#endif
 		#endif
 	}
 }

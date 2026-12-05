@@ -49,6 +49,19 @@ class QuickActionService: ObservableObject {
 			didSet { presentIncomingFiles() }
 		}
 
+		func applicationDidBecomeActive(_ notification: Notification) {
+			rehideHiddenFolders()
+		}
+
+		func applicationDidResignActive(_ notification: Notification) {
+			rehideHiddenFolders()
+		}
+
+		private func rehideHiddenFolders() {
+			guard let userSettings = appState?.userSettings, userSettings.rehideHiddenFoldersOnActivate else { return }
+			userSettings.hideHiddenFolders = true
+		}
+
 		func application(_ application: NSApplication, open urls: [URL]) {
 			Log.info("Received \(urls.count) URLs for import")
 			// The sender is available for direct open-document Apple events. Do not infer

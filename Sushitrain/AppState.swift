@@ -127,10 +127,8 @@ class SushitrainDelegate: NSObject {
 	// Default sort preference for (non-table) browsers
 	@AppStorage("browserSort") var defaultBrowserSort: AsJSON<BrowserViewSort> = AsJSON(BrowserViewSort())
 
-	#if os(iOS)
-		// Whether to re-enable hideHiddenFolders when app comes to the foreground
-		@AppStorage("rehideHiddenFoldersOnActivate") var rehideHiddenFoldersOnActivate: Bool = false
-	#endif
+	// Whether to re-enable hideHiddenFolders when app comes to the foreground (also on deactivation on macOS)
+	@AppStorage("rehideHiddenFoldersOnActivate") var rehideHiddenFoldersOnActivate: Bool = false
 
 	#if os(macOS)
 		// The action to perform when a user clicks a folder in the dock menu
