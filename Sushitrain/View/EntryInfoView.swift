@@ -89,6 +89,9 @@ struct EntryInfoView: View {
 							Button("Browse ZIM", systemImage: "globe") {
 								showZIMBrowser = true
 							}
+							#if os(macOS)
+								.buttonStyle(.link)
+							#endif
 						}
 					}
 
