@@ -11,8 +11,9 @@ import QuickLook
 private class FolderServer {
 	let server: SushitrainFolderServer
 
-	init(client: SushitrainClient, folderID: String, path: String) throws {
-		self.server = SushitrainNewFolderServer(client, folderID, path)!
+	init(client: SushitrainClient, folderID: String, path: String, isZIM: Bool) throws {
+		self.server =
+			(isZIM ? SushitrainNewZIMServer(client, folderID, path) : SushitrainNewFolderServer(client, folderID, path))!
 		try self.server.listen()
 	}
 
@@ -30,41 +31,81 @@ struct BrowserWebView: View {
 
 	let folderID: String
 	var path: String
+	var isZIM = false
 
 	@State private var error: Error? = nil
 	@State private var server: FolderServer? = nil
 	@State private var ready = false
 	@State private var serverFingerprintSha256: [Data] = []
 	@State private var cookies: [HTTPCookie] = []
+	@StateObject private var navigation = WebViewNavigation()
 
 	var body: some View {
 		ZStack {
-			if let err = self.error {
-				ContentUnavailableView(
-					"Cannot show this page", systemImage: "exclamationmark.triangle.fill", description: Text(err.localizedDescription)
-				)
-				.onTapGesture {
-					if self.ready {
-						self.error = nil
-					}
-				}
-			}
-			else if let s = self.server, ready {
+			if let s = self.server, ready {
 				WebView(
 					url: s.url,
 					trustFingerprints: self.serverFingerprintSha256,
 					cookies: cookies,
+					navigation: isZIM ? navigation : nil,
 					isOpaque: true,
 					isLoading: .constant(false),
 					error: $error
 				)
+				.ignoresSafeArea(.container, edges: isZIM ? .top : [])
 				.background(.white)
 				.id(s.url)
 			}
 			else {
 				ProgressView()
 			}
+			if let err = self.error {
+				ContentUnavailableView(
+					"Cannot show this page", systemImage: "exclamationmark.triangle.fill", description: Text(err.localizedDescription)
+				)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.background(.background)
+				.onTapGesture {
+					if self.ready {
+						self.error = nil
+					}
+				}
+			}
 		}
+		.toolbar {
+			if isZIM {
+				ToolbarItem(placement: .principal) {
+					Text(navigation.title.isEmpty ? (path as NSString).lastPathComponent : navigation.title)
+						.font(.headline)
+						.lineLimit(1)
+				}
+				ToolbarItemGroup(placement: .primaryAction) {
+					Button("Back", systemImage: "chevron.left") {
+						error = nil
+						navigation.goBack()
+					}
+					.disabled(!ready || !navigation.canGoBack)
+					Button("Forward", systemImage: "chevron.right") {
+						error = nil
+						navigation.goForward()
+					}
+					.disabled(!ready || !navigation.canGoForward)
+					Button("Home", systemImage: "house") {
+						if let server {
+							error = nil
+							navigation.goHome(server.url)
+						}
+					}
+					.disabled(!ready)
+				}
+			}
+		}
+		#if os(iOS)
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar(isZIM ? .visible : .automatic, for: .navigationBar)
+		#elseif os(macOS)
+			.toolbar(isZIM ? .visible : .automatic, for: .windowToolbar)
+		#endif
 		.onDisappear {
 			self.server = nil
 			self.ready = false
@@ -74,7 +115,7 @@ struct BrowserWebView: View {
 			self.server = nil
 
 			do {
-				self.server = try FolderServer(client: appState.client, folderID: folderID, path: path)
+				self.server = try FolderServer(client: appState.client, folderID: folderID, path: path, isZIM: isZIM)
 				if let server = self.server {
 					self.serverFingerprintSha256 = [server.server.certificateFingerprintSHA256()!]
 					self.cookies = [

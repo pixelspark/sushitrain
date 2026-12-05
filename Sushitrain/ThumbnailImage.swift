@@ -142,6 +142,34 @@ enum ThumbnailStrategy {
 	case video
 }
 
+private func fetchZIMThumbnail(_ file: SushitrainEntry) async -> AsyncImagePhase {
+	await Task.detached(priority: .background) {
+		do {
+			let data = try file.zimThumbnail()
+			guard
+				let source = CGImageSourceCreateWithData(data as CFData, nil),
+				let image = CGImageSourceCreateThumbnailAtIndex(
+					source, 0,
+					[
+						kCGImageSourceCreateThumbnailFromImageAlways: true,
+						kCGImageSourceCreateThumbnailWithTransform: true,
+						kCGImageSourceThumbnailMaxPixelSize: maxThumbnailDimensionsInPixels,
+					] as CFDictionary)
+			else {
+				return .failure(ImageFetchError.failedToFetchImage)
+			}
+			#if os(iOS)
+				return .success(Image(uiImage: UIImage(cgImage: image)))
+			#else
+				return .success(Image(nsImage: NSImage(cgImage: image, size: .zero)))
+			#endif
+		}
+		catch {
+			return .failure(error)
+		}
+	}.value
+}
+
 private let maxThumbnailDimensionsInPixels = 255
 
 private enum ThumbnailImageError: Error {
@@ -561,7 +589,7 @@ enum PersistentCacheType {
 		}
 
 		// For local files, ask QuickLook (and bypass our cache)
-		if file.isLocallyPresent() {
+		if file.isLocallyPresent() && !file.isZIM {
 			if let url = file.localNativeFileURL {
 				let result = await Task {
 					return await fetchQuicklookThumbnail(
@@ -609,6 +637,9 @@ enum PersistentCacheType {
 			}
 
 			// We need to generate the thumbnail from the remote original file
+			if file.isZIM {
+				return await fetchZIMThumbnail(file)
+			}
 			switch strategy {
 			case .image:
 				return await fetchImageThumbnail(

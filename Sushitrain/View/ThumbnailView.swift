@@ -33,7 +33,7 @@ struct ThumbnailView: View {
 					}
 
 				case .success(let image):
-					if scaleToFill {
+					if scaleToFill && !file.isZIM {
 						image.resizable().scaledToFill()
 					}
 					else {
@@ -41,7 +41,7 @@ struct ThumbnailView: View {
 					}
 
 				case .failure(_):
-					if self.showErrorMessages {
+					if self.showErrorMessages && !file.isZIM {
 						Text("The file is currently not available for preview.")
 							.padding(10)
 					}
@@ -63,7 +63,7 @@ struct ThumbnailView: View {
 				let isLocallyPresent = file.isLocallyPresent()
 				if isLocallyPresent || showPreview || hasCachedThumbnail || self.imageCache.memoryImage(for: file.cacheKey) != nil
 					|| (generateOnDemand
-						&& (file.size() <= appState.userSettings.maxBytesForPreview
+						&& (file.isZIM || file.size() <= appState.userSettings.maxBytesForPreview
 							|| (appState.userSettings.previewVideos && file.isVideo)))
 				{
 					if let onTap = self.onTap {
@@ -92,7 +92,14 @@ struct ThumbnailView: View {
 				}
 			}
 			else {
-				self.iconAndTextBody
+				if let onTap {
+					self.iconAndTextBody
+						.contentShape(Rectangle())
+						.onTapGesture(perform: onTap)
+				}
+				else {
+					self.iconAndTextBody
+				}
 			}
 		}
 		// Ensure this task is attached to a ZStack instead of a Group, otherwise it keeps getting reattached to whatever

@@ -31,6 +31,7 @@ struct EntryInfoView: View {
 	@State private var localPath: String? = nil
 	@State private var subdirectorySizeBytes: Int64? = nil
 	@State private var showArchive: SushitrainArchiveProtocol? = nil
+	@State private var showZIMBrowser = false
 
 	@Environment(AppState.self) private var appState
 
@@ -46,6 +47,14 @@ struct EntryInfoView: View {
 
 	private var folder: SushitrainFolder {
 		return self.entry.folder!
+	}
+
+	private var isZIM: Bool {
+		entry.fileName().lowercased().hasSuffix(".zim")
+	}
+
+	private var prefersArchiveBrowser: Bool {
+		["zim", "zip", "iso"].contains((entry.fileName() as NSString).pathExtension.lowercased())
 	}
 
 	var body: some View {
@@ -74,6 +83,14 @@ struct EntryInfoView: View {
 
 				if !entry.isDirectory() && !entry.isSymlink() && entry.size() != 0 {
 					self.viewButtons()
+
+					if isZIM {
+						Section {
+							Button("Browse ZIM", systemImage: "globe") {
+								showZIMBrowser = true
+							}
+						}
+					}
 
 					// Zip
 					if entry.isArchive() {
@@ -115,6 +132,10 @@ struct EntryInfoView: View {
 			.navigationTitle(entry.fileName())
 			.errorAlert($selectionError)
 			.quickLookPreview(self.$localItemURL)
+			.navigationDestination(isPresented: $showZIMBrowser) {
+				BrowserWebView(folderID: folder.folderID, path: entry.path(), isZIM: true)
+					.navigationTitle(entry.fileName())
+			}
 
 			.userActivity(SushitrainApp.viewRouteActivityID) { ua in
 				let route = Route.file(folderID: self.folder.folderID, path: self.entry.path())
@@ -226,6 +247,7 @@ struct EntryInfoView: View {
 				self.subdirectorySizeBytes = nil
 				self.fullyAvailableOnDevices = nil
 				self.showArchive = nil
+				self.showZIMBrowser = false
 				self.update()
 			}
 		}
@@ -319,7 +341,9 @@ struct EntryInfoView: View {
 	}
 
 	@ViewBuilder private func thumbnailView() -> some View {
-		if !entry.isDirectory() && !entry.isSymlink() && entry.canThumbnail {
+		if !entry.isDirectory() && !entry.isSymlink() && entry.size() > 0
+			&& (entry.canThumbnail || prefersArchiveBrowser)
+		{
 			ThumbnailView(
 				file: entry,
 				showFileName: false,
@@ -533,10 +557,12 @@ struct EntryInfoView: View {
 			if entry.isLocallyPresent() {
 				if let localPathActual = localPath {
 					Section {
-						Button("View file", systemImage: "eye", action: { localItemURL = URL(fileURLWithPath: localPathActual) })
-							#if os(macOS)
-								.buttonStyle(.link)
-							#endif
+						if !prefersArchiveBrowser {
+							Button("View file", systemImage: "eye", action: { localItemURL = URL(fileURLWithPath: localPathActual) })
+								#if os(macOS)
+									.buttonStyle(.link)
+								#endif
+						}
 
 						#if os(macOS)
 							if let appURL = openWithAppURL {
@@ -599,7 +625,7 @@ struct EntryInfoView: View {
 					.buttonStyle(.link)
 				#endif
 
-			if !entry.isArchive() {
+			if !entry.isArchive() && !prefersArchiveBrowser {
 				Section {
 					if entry.isMedia {
 						// Stream button
@@ -674,6 +700,14 @@ struct EntryInfoView: View {
 	}
 
 	private func onTapThumbnail() {
+		if isZIM {
+			showZIMBrowser = true
+			return
+		}
+		if prefersArchiveBrowser {
+			showArchive = entry.archive()
+			return
+		}
 		#if os(macOS)
 			// On macOS prefer local QuickLook
 			if let localPath = localPath, self.entry.isLocallyPresent() {

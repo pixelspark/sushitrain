@@ -6,6 +6,7 @@
 package sushitrain
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -87,6 +88,9 @@ type FolderServer struct {
 	subdirectory string
 	certificate  *selfSignedCertificate
 	cookieToken  string
+	zim          bool
+	content      http.Handler
+	cancel       context.CancelFunc
 }
 
 func NewFolderServer(client *Client, folderID string, subdirectory string) *FolderServer {
@@ -125,6 +129,10 @@ func (srv *FolderServer) CertificateFingerprintSHA256() []byte {
 }
 
 func (srv *FolderServer) Shutdown() {
+	if srv.cancel != nil {
+		srv.cancel()
+		srv.cancel = nil
+	}
 	if srv.listener != nil {
 		srv.listener.Close()
 		srv.listener = nil
@@ -159,6 +167,11 @@ func (srv *FolderServer) Listen() error {
 		slog.Error("could not listen", "cause", err)
 		return err
 	}
+	if srv.zim {
+		ctx, cancel := context.WithCancel(srv.client.ctx)
+		srv.cancel = cancel
+		srv.content = srv.zimHandler(ctx)
+	}
 
 	go http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		srv.handle(w, r)
@@ -186,6 +199,10 @@ func (srv *FolderServer) handle(w http.ResponseWriter, r *http.Request) {
 
 	if cookie.Value != srv.CookieValue() {
 		http.Error(w, "invalid cookie", http.StatusUnauthorized)
+		return
+	}
+	if srv.content != nil {
+		srv.content.ServeHTTP(w, r)
 		return
 	}
 

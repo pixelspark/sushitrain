@@ -40,10 +40,44 @@ struct HTTPError: LocalizedError {
 	}
 }
 
+@MainActor
+final class WebViewNavigation: NSObject, ObservableObject {
+	@Published private(set) var title = ""
+	@Published private(set) var canGoBack = false
+	@Published private(set) var canGoForward = false
+	private weak var webView: WKWebView?
+	private var observations: [NSKeyValueObservation] = []
+
+	func attach(_ webView: WKWebView) {
+		self.webView = webView
+		observations = [\WKWebView.canGoBack, \WKWebView.canGoForward].map { keyPath in
+			webView.observe(keyPath, options: [.new]) { [weak self] view, _ in
+				Task { @MainActor [weak self, weak view] in
+					guard let self, let view, self.webView === view else { return }
+					self.canGoBack = view.canGoBack
+					self.canGoForward = view.canGoForward
+				}
+			}
+		}
+		observations.append(
+			webView.observe(\.title, options: [.initial, .new]) { [weak self] view, _ in
+				Task { @MainActor [weak self, weak view] in
+					guard let self, let view, self.webView === view else { return }
+					self.title = view.title ?? ""
+				}
+			})
+	}
+
+	func goBack() { webView?.goBack() }
+	func goForward() { webView?.goForward() }
+	func goHome(_ url: URL) { webView?.load(URLRequest(url: url)) }
+}
+
 struct WebView: UIViewRepresentable {
 	let url: URL
 	var trustFingerprints: [Data] = []
 	var cookies: [HTTPCookie] = []
+	var navigation: WebViewNavigation? = nil
 	var verticallyCenter: Bool = false
 
 	@State var isOpaque: Bool = false
@@ -484,6 +518,9 @@ struct WebView: UIViewRepresentable {
 	private var config: WKWebViewConfiguration {
 		let config = WKWebViewConfiguration()
 		config.limitsNavigationsToAppBoundDomains = false
+		#if os(iOS)
+			config.defaultWebpagePreferences.preferredContentMode = .mobile
+		#endif
 		for cookie in self.cookies {
 			Log.info("Adding cookie \(cookie)")
 			config.websiteDataStore.httpCookieStore.setCookie(cookie)
@@ -494,6 +531,7 @@ struct WebView: UIViewRepresentable {
 	#if os(iOS)
 		func makeUIView(context: Context) -> WKWebView {
 			let view = WKWebView(frame: .zero, configuration: self.config)
+			navigation?.attach(view)
 			view.navigationDelegate = context.coordinator
 			view.isOpaque = self.isOpaque
 			view.uiDelegate = context.coordinator
@@ -516,6 +554,7 @@ struct WebView: UIViewRepresentable {
 	#if os(macOS)
 		func makeNSView(context: Context) -> WKWebView {
 			let view = WKWebView(frame: CGRectZero, configuration: self.config)
+			navigation?.attach(view)
 			view.navigationDelegate = context.coordinator
 			view.uiDelegate = context.coordinator
 			view.setValue(false, forKey: "drawsBackground")

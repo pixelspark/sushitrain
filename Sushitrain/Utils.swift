@@ -348,6 +348,10 @@ extension SushitrainEntry {
 		return self.mimeType() == "application/pdf"
 	}
 
+	var isZIM: Bool {
+		self.fileName().lowercased().hasSuffix(".zim")
+	}
+
 	var isHTML: Bool {
 		return self.mimeType() == "text/html"
 	}
