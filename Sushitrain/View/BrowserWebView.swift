@@ -36,6 +36,7 @@ struct BrowserWebView: View {
 	@State private var error: Error? = nil
 	@State private var server: FolderServer? = nil
 	@State private var ready = false
+	@State private var isLoading = true
 	@State private var serverFingerprintSha256: [Data] = []
 	@State private var cookies: [HTTPCookie] = []
 	@StateObject private var navigation = WebViewNavigation()
@@ -49,14 +50,14 @@ struct BrowserWebView: View {
 					cookies: cookies,
 					navigation: isZIM ? navigation : nil,
 					isOpaque: true,
-					isLoading: .constant(false),
+					isLoading: $isLoading,
 					error: $error
 				)
-				.ignoresSafeArea(.container, edges: isZIM ? .top : [])
+				.ignoresSafeArea(.container, edges: isZIM ? [.top, .bottom] : [])
 				.background(.white)
 				.id(s.url)
 			}
-			else {
+			else if !isZIM {
 				ProgressView()
 			}
 			if let err = self.error {
@@ -80,6 +81,11 @@ struct BrowserWebView: View {
 						.lineLimit(1)
 				}
 				ToolbarItemGroup(placement: .primaryAction) {
+					if (!ready || isLoading) && error == nil {
+						ProgressView()
+							.controlSize(.small)
+							.accessibilityLabel("Loading…")
+					}
 					Button("Back", systemImage: "chevron.left") {
 						error = nil
 						navigation.goBack()
@@ -112,6 +118,7 @@ struct BrowserWebView: View {
 		}
 		.task {
 			self.ready = false
+			self.isLoading = true
 			self.server = nil
 
 			do {
