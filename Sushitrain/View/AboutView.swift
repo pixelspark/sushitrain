@@ -71,6 +71,9 @@ struct AboutView: View {
 				{
 					Text("App").badge("\(appVersion) (\(appBuild))")
 				}
+				if let commit = Bundle.main.gitCommit {
+					Text("Source code").badge(String(commit.prefix(8)))
+				}
 				Text("Syncthing").badge(SushitrainVersion())
 			}
 

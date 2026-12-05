@@ -374,6 +374,7 @@
 				65AE11F62C39EE0E00E721D4 /* Frameworks */,
 				65AE11F72C39EE0E00E721D4 /* Resources */,
 				65AE122D2C39F0CD00E721D4 /* Embed Foundation Extensions */,
+				F30000000000000000000001 /* Generate build information */,
 			);
 			buildRules = (
 			);
@@ -460,6 +461,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		F30000000000000000000001 /* Generate build information */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/build-info.sh",
+			);
+			name = "Generate build information";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BuildInfo.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"$SRCROOT/build-info.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		65AE11F52C39EE0E00E721D4 /* Sources */ = {

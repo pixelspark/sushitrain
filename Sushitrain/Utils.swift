@@ -711,6 +711,15 @@ extension Bundle {
 		return self.infoDictionary?["CFBundleVersion"] as? String
 	}
 
+	var gitCommit: String? {
+		guard let url = self.url(forResource: "BuildInfo", withExtension: "plist"),
+			let data = try? Data(contentsOf: url),
+			let info = try? PropertyListDecoder().decode([String: String].self, from: data),
+			let commit = info["GitCommit"], !commit.isEmpty
+		else { return nil }
+		return commit
+	}
+
 }
 
 protocol Defaultable {
