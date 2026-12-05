@@ -6,7 +6,6 @@
 package sushitrain
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -139,13 +138,18 @@ func newZIMHandler(open func() (*zim.Archive, error)) http.Handler {
 			http.Redirect(w, r, target.String(), http.StatusFound)
 			return
 		}
-		data, err := entry.ReadContent()
+		content, err := entry.ContentReader()
 		if err != nil {
 			zimHTTPError(w, err)
 			return
 		}
+		reader, ok := content.(io.ReadSeeker)
+		if !ok {
+			zimHTTPError(w, errors.New("ZIM content reader does not support seeking"))
+			return
+		}
 		w.Header().Set("Content-Type", entry.MIMEType())
-		http.ServeContent(w, r, entry.Path(), time.Time{}, bytes.NewReader(data))
+		http.ServeContent(w, r, entry.Path(), time.Time{}, reader)
 	})
 }
 
