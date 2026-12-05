@@ -146,6 +146,9 @@ class SushitrainDelegate: NSObject {
 
 	// Whether to disable connections when on low power mode
 	@AppStorage("disableDevicesInLowPowerMode") var disableDevicesInLowPowerMode = false
+
+	// Whether to prioritize streaming over syncing
+	@AppStorage("prioritizeStreaming") var prioritizeStreaming = true
 }
 
 @MainActor class AppPersistentStatistics: ObservableObject {
@@ -228,6 +231,7 @@ struct SyncState: Equatable {
 	private let configDirectory: URL
 	private var changeCancellable: AnyCancellable? = nil
 	private var settingsCancellable: AnyCancellable? = nil
+	private var streamingCancellable: AnyCancellable? = nil
 
 	#if os(iOS)
 		// Notification-service IPC can block even for APIs with completion handlers.
@@ -237,6 +241,7 @@ struct SyncState: Equatable {
 	#endif
 
 	private(set) var isSuspended = false
+	@ObservationIgnored var streamingManager = StreamingManager()
 
 	static private var defaultIgnoredExtraneousFiles = [
 		".DS_Store", "Thumbs.db", "desktop.ini", ".Trashes", ".Spotlight-V100",
@@ -267,6 +272,12 @@ struct SyncState: Equatable {
 					s.update()
 				}
 			}
+		}
+
+		self.streamingCancellable = self.streamingManager.changePublisher.throttle(
+			for: .seconds(0.5), scheduler: RunLoop.main, latest: true
+		).sink { [weak self] isStreaming in
+			self?.updateFolderSuspension(isStreaming: isStreaming)
 		}
 
 		// Listen for changes in user settings
@@ -312,6 +323,11 @@ struct SyncState: Equatable {
 		// Update device suspension to account for possibly new disableDevicesOnMetered/disableDevicesOnCellular setting
 		Task {
 			await self.updateDeviceSuspension()
+		}
+
+		// The 'prioritize streaming' setting may have changed, so update folder suspension
+		Task {
+			self.updateFolderSuspension(isStreaming: streamingManager.isStreaming)
 		}
 
 		// Trigger global UI app update
@@ -392,6 +408,7 @@ struct SyncState: Equatable {
 				self.resolveBookmarks()
 
 				await self.updateDeviceSuspension()
+				self.updateFolderSuspension(isStreaming: false)
 
 				let folderIDs = client.folders()?.asArray() ?? []
 
@@ -878,6 +895,17 @@ struct SyncState: Equatable {
 			}
 		}
 		return false
+	}
+
+	@MainActor func updateFolderSuspension(isStreaming: Bool) {
+		guard self.hasLoadedClient else { return }
+		Log.info("Updating folder suspension; streaming=\(isStreaming)")
+		do {
+			try self.client.setAllFoldersSuspended(isStreaming && self.userSettings.prioritizeStreaming)
+		}
+		catch {
+			Log.warn("Failed to update folder suspension: \(error)")
+		}
 	}
 
 	nonisolated func updateDeviceSuspension() async {

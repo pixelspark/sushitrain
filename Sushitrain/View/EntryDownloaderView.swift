@@ -97,6 +97,7 @@ struct EntryDownloaderView: View {
 	@State private var filePath: URL? = nil
 	@State private var tempDirPath: URL? = nil
 	@State private var showFileExporter = false
+	@State private var streamingAssertion: StreamingManager.StreamingAssertion? = nil
 
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.showToast) private var showToast
@@ -141,6 +142,7 @@ struct EntryDownloaderView: View {
 		.presentationDetents([.medium])
 		.task {
 			do {
+				self.streamingAssertion = self.appState.streamingManager.startStreaming()
 				let tempDir = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
 				tempDirPath = tempDir.appending(
 					component: "Downloads-\(ProcessInfo().globallyUniqueString)")
@@ -153,6 +155,7 @@ struct EntryDownloaderView: View {
 			}
 			catch {
 				downloadOperation.error = error.localizedDescription
+				self.streamingAssertion = nil
 			}
 		}
 		#if os(macOS)
@@ -161,6 +164,12 @@ struct EntryDownloaderView: View {
 		#endif
 		.onDisappear {
 			self.cancelAndDeleteFiles()
+			self.streamingAssertion = nil
+		}
+		.onChange(of: self.downloadOperation.downloadedFileURL) { _, nv in
+			if nv != nil {
+				self.streamingAssertion = nil
+			}
 		}
 	}
 

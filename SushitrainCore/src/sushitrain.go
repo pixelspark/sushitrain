@@ -882,6 +882,18 @@ func (clt *Client) PeerWithShortID(shortID string) *Peer {
 	return nil
 }
 
+// This function pauses or resumes synchronization (block pulling) for all folders at once
+func (clt *Client) SetAllFoldersSuspended(suspend bool) error {
+	return clt.changeConfiguration(func(cfg *config.Configuration) {
+		for _, folder := range cfg.Folders {
+			if folder.PullBlocks == suspend {
+				folder.PullBlocks = !suspend
+				cfg.SetFolder(folder)
+			}
+		}
+	})
+}
+
 // This function sets all the listed device to the desired pause state, and all other devices to the opposite state.
 func (clt *Client) SetDevicesPaused(peers *ListOfStrings, pause bool) error {
 	ids := peers.data

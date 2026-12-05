@@ -166,6 +166,7 @@ private struct FileViewerContentView: View {
 	@Binding var playFile: Bool
 	@State private var error: (any Error)? = nil
 	@State private var loading: Bool = true
+	@State private var streamingAssertion: StreamingManager.StreamingAssertion? = nil
 
 	var body: some View {
 		Group {
@@ -226,9 +227,16 @@ private struct FileViewerContentView: View {
 				}
 			}
 		}
-		.onChange(of: file) { (_, _) in
+		.onChange(of: file, initial: true) { (_, nv) in
 			self.error = nil
 			self.loading = true
+			let isLocallyPresent = nv.isLocallyPresent()
+			Log.info("File viewer is changing streaming assertion: \(!isLocallyPresent)")
+			self.streamingAssertion = isLocallyPresent ? nil : self.appState.streamingManager.startStreaming()
+		}
+		.onDisappear {
+			// Just to be sure, it seems the state is destroyed automatically but future SwiftUI may do unexpected things sometimes
+			self.streamingAssertion = nil
 		}
 	}
 

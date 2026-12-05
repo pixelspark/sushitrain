@@ -28398,6 +28398,52 @@
         }
       }
     },
+    "Prioritize streaming" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming priorisieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Priorizar el streaming"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dai priorità allo streaming"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストリーミングを優先"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prioriteer streamen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пріоритет трансляції"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先流媒体"
+          }
+        }
+      }
+    },
     "Propose an idea" : {
       "localizations" : {
         "de" : {
@@ -47170,6 +47216,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "启用后，每次应用程序切换到前台时，隐藏文件夹将再次在文件夹列表中隐藏。"
+          }
+        }
+      }
+    },
+    "When enabled, Synctrain will not attempt to download files for synchronization while streaming or on-demand viewing of files. This improves the streaming experience on slower connections." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn aktiviert, wird Synctrain nicht versuchen, Dateien für die Synchronisierung herunterzuladen, während Dateien gestreamt oder auf Abruf angesehen werden. Dies verbessert das Streaming-Erlebnis bei langsameren Verbindungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando está activado, Synctrain no intentará descargar archivos para la sincronización mientras se transmiten o se ven archivos a demanda. Esto mejora la experiencia de transmisión en conexiones más lentas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando abilitato, Synctrain non tenterà di scaricare file per la sincronizzazione durante lo streaming o la visione on-demand di file. Questo migliora l'esperienza di streaming su connessioni più lente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有効にすると、Synctrain はファイルの同期のためにストリーミング中やオンデマンド視聴中にファイルをダウンロードしようとしません。これにより、接続の遅い環境でのストリーミング体験が向上します。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wanneer ingeschakeld, zal Synctrain niet proberen bestanden te downloaden voor synchronisatie tijdens het streamen of on-demand bekijken van bestanden. Dit verbetert de streaming ervaring op tragere verbindingen."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Коли увімкнено, Synctrain не намагатиметься завантажувати файли для синхронізації під час потокового відтворення або перегляду файлів на вимогу. Це покращує стрімінг на повільніших з'єднаннях."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启用后，Synctrain 在文件流传输或按需观看时不会尝试下载文件以进行同步。这改善了在较慢连接上的流媒体体验。"
           }
         }
       }

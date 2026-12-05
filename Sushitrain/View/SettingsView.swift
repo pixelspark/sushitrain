@@ -895,6 +895,14 @@ private struct BandwidthSettingsView: View {
 			}
 
 			Section {
+				Toggle("Prioritize streaming", isOn: userSettings.$prioritizeStreaming)
+			} footer: {
+				Text(
+					"When enabled, Synctrain will not attempt to download files for synchronization while streaming or on-demand viewing of files. This improves the streaming experience on slower connections."
+				)
+			}
+
+			Section {
 				Toggle("Low priority traffic", isOn: $isNetworkTrafficLowPriority).onChange(of: self.isNetworkTrafficLowPriority) {
 					_, _ in
 					self.save()

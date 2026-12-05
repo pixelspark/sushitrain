@@ -56,6 +56,7 @@
 		65AF4C0B2D4FA58A00A77899 /* ExternalSharingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65AF4C0A2D4FA58600A77899 /* ExternalSharingView.swift */; };
 		65B42AE02EF81B6F0079518F /* PathsOutlineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B42ADF2EF81B670079518F /* PathsOutlineView.swift */; };
 		65B478672E8009E000438671 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B478662E8009DE00438671 /* Sharing.swift */; };
+		65BA700A30BFCAC000E49DE1 /* StreamingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65BA700930BFCABD00E49DE1 /* StreamingManager.swift */; };
 		65BBF8452C4BFB9300EC59C4 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65BBF8442C4BFB9300EC59C4 /* AboutView.swift */; };
 		65C8BFD62C864A6A00DF5EB0 /* PhotoBackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65C8BFD52C864A6A00DF5EB0 /* PhotoBackupView.swift */; };
 		65C8BFD82C87977E00DF5EB0 /* PhotoBackup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65C8BFD72C87977E00DF5EB0 /* PhotoBackup.swift */; };
@@ -166,6 +167,7 @@
 		65AF4C0A2D4FA58600A77899 /* ExternalSharingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalSharingView.swift; sourceTree = "<group>"; };
 		65B42ADF2EF81B670079518F /* PathsOutlineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathsOutlineView.swift; sourceTree = "<group>"; };
 		65B478662E8009DE00438671 /* Sharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sharing.swift; sourceTree = "<group>"; };
+		65BA700930BFCABD00E49DE1 /* StreamingManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingManager.swift; sourceTree = "<group>"; };
 		65BBF8442C4BFB9300EC59C4 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		65C8BFD52C864A6A00DF5EB0 /* PhotoBackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoBackupView.swift; sourceTree = "<group>"; };
 		65C8BFD72C87977E00DF5EB0 /* PhotoBackup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoBackup.swift; sourceTree = "<group>"; };
@@ -232,7 +234,6 @@
 		65AE11FB2C39EE0E00E721D4 /* Sushitrain */ = {
 			isa = PBXGroup;
 			children = (
-				65EAD895307129E70042B3CD /* View */,
 				65AE11FC2C39EE0E00E721D4 /* App.swift */,
 				65AE12722C3B163000E721D4 /* AppState.swift */,
 				65AE12002C39EE0F00E721D4 /* Assets.xcassets */,
@@ -252,10 +253,12 @@
 				65E359722EAE1EB00051D5A9 /* Route.swift */,
 				653359C82D8EAF3A005CCA43 /* Settings.bundle */,
 				65B478662E8009DE00438671 /* Sharing.swift */,
+				65BA700930BFCABD00E49DE1 /* StreamingManager.swift */,
 				65C9E1462C3DB67C00EDCE6C /* Sushitrain.entitlements */,
 				65A019012F5D000000000002 /* SystemTrash.swift */,
 				65A3D2212CCEEEA200117501 /* ThumbnailImage.swift */,
 				65AE12622C3AF50900E721D4 /* Utils.swift */,
+				65EAD895307129E70042B3CD /* View */,
 			);
 			path = Sushitrain;
 			sourceTree = "<group>";
@@ -539,6 +542,7 @@
 				65AE12632C3AF50900E721D4 /* Utils.swift in Sources */,
 				6539EB6B2DD132EF00C35617 /* FolderStatisticsView.swift in Sources */,
 				65C8BFD82C87977E00DF5EB0 /* PhotoBackup.swift in Sources */,
+				65BA700A30BFCAC000E49DE1 /* StreamingManager.swift in Sources */,
 				659C0C0D2DD87791006E8CC0 /* PhotoFS.swift in Sources */,
 				65A019012F5D000000000001 /* SystemTrash.swift in Sources */,
 				65D304BE2FD8A2CD00B6677E /* WebView.swift in Sources */,
