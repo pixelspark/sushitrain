@@ -1,6 +1,6 @@
 module t-shaped.nl/sushitrain/v2
 
-replace github.com/stazelabs/gozim => github.com/pixelspark/gozim v0.1.1-0.20261205132756-7a2a5c1a2469
+replace github.com/stazelabs/gozim => github.com/pixelspark/gozim v0.1.1-0.20261205184923-a6dc3b992ad3
 
 go 1.27.0
 
