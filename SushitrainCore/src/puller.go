@@ -79,15 +79,9 @@ func (mp *miniPuller) downloadRange(ctx context.Context, m *syncthing.Internals,
 	return written, nil
 }
 
-const minBytesPerSecond int = 500 * 1000 / 8 // Expect at least 62.5 kB/s, or 500 kbit/s
-
-func (mp *miniPuller) timeoutFor(block *protocol.BlockInfo) time.Duration {
-	// At least one second, but otherwise at most the duration at the minimum expected rate
-	return time.Duration(1000.0*max(1.0, float32(block.Size)/float32(minBytesPerSecond))) * time.Millisecond
-}
-
 type experiences struct {
 	data  map[protocol.DeviceID]bool
+	rates map[protocol.DeviceID]float64 // Successful bytes/second, including request latency.
 	mutex sync.Mutex
 }
 
@@ -105,8 +99,8 @@ func (exp *experiences) set(device protocol.DeviceID, wasGood bool) {
 }
 
 // blockDownloadAttempts determines availability and yields connected peers in attempt order.
-// Experience is checked lazily so a peer that fails in an earlier pass can be
-// retried in the bad-peer pass. Each iteration starts a new round of attempts.
+// Experience is checked lazily, but each peer is tried at most once per round
+// so a failure cannot bypass the retry backoff by moving into the bad-peer pass.
 func (mp *miniPuller) blockDownloadAttempts(ctx context.Context, folderID string, file protocol.FileInfo, blockIndex int) (iter.Seq2[model.Availability, string], error) {
 	availables, err := mp.internals.BlockAvailability(folderID, file, file.Blocks[blockIndex])
 	if err != nil {
@@ -138,6 +132,7 @@ func (mp *miniPuller) blockDownloadAttempts(ctx context.Context, folderID string
 	})
 
 	return func(yield func(model.Availability, string) bool) {
+		tried := make(map[protocol.DeviceID]bool)
 		for _, kind := range []string{"good", "unknown", "bad"} {
 			for _, available := range availables {
 				if ctx.Err() != nil {
@@ -148,9 +143,10 @@ func (mp *miniPuller) blockDownloadAttempts(ctx context.Context, folderID string
 				matches := (kind == "good" && known && good) ||
 					(kind == "unknown" && !known) ||
 					(kind == "bad" && known && !good)
-				if !matches || !mp.internals.IsConnectedTo(available.ID) {
+				if !matches || tried[available.ID] || !mp.internals.IsConnectedTo(available.ID) {
 					continue
 				}
+				tried[available.ID] = true
 				if !yield(available, kind) {
 					return
 				}
@@ -184,8 +180,6 @@ func (mp *miniPuller) downloadBlock(ctx context.Context, folderID string, blockI
 	})
 }
 
-const blockPrefetchTimeout = 30 * time.Second
-
 // prefetchBlock warms the shared cache without delaying the response. Use the
 // server context so finishing the HTTP request does not cancel the prefetch.
 func (mp *miniPuller) prefetchBlock(ctx context.Context, folderID string, blockIndex int, file protocol.FileInfo) {
@@ -193,7 +187,8 @@ func (mp *miniPuller) prefetchBlock(ctx context.Context, folderID string, blockI
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(ctx, blockPrefetchTimeout)
+		// Allow a conservative full-block transfer even on a cold, slow connection.
+		ctx, cancel := context.WithTimeout(ctx, mp.prefetchTimeoutFor(&file.Blocks[blockIndex]))
 		defer cancel()
 		if _, err := mp.downloadBlock(ctx, folderID, blockIndex, file); err != nil {
 			slog.Debug("block prefetch failed", "blockIndex", blockIndex, "cause", err)
@@ -209,31 +204,36 @@ func (mp *miniPuller) fetchBlock(ctx context.Context, folderID string, blockInde
 		return nil, err
 	}
 
+	timeouts := make(map[protocol.DeviceID]int)
 	for attempt := 1; ; attempt++ {
 		slog.Debug("downloadBlock", "attempt", attempt)
 
 		for available, kind := range attempts {
-			downloadBlockCtx, cancelDownloadBlock := context.WithTimeout(ctx, mp.timeoutFor(&block))
+			downloadBlockCtx, cancelDownloadBlock := context.WithTimeout(ctx, mp.timeoutFor(&block, available.ID, timeouts[available.ID]))
 			slog.Debug("downloadBlock fetch", "peerKind", kind, "blockIndex", blockIndex, "from", available.ID)
+			started := time.Now()
 			buf, err := mp.internals.DownloadBlock(downloadBlockCtx, available.ID, folderID, file.Name, blockIndex, block, available.FromTemporary)
+			timedOut := errors.Is(downloadBlockCtx.Err(), context.DeadlineExceeded)
 			cancelDownloadBlock()
 
 			// Cancellation of the whole operation is not a failure of the peer.
 			if ctx.Err() == nil {
 				mp.experiences.set(available.ID, err == nil)
+				if err != nil && timedOut {
+					timeouts[available.ID]++
+				}
 			}
 			if err == nil {
+				mp.experiences.recordRate(available.ID, len(buf), time.Since(started))
 				return buf, nil
 			}
 			slog.Info("peer download failed", "peerKind", kind, "id", available.ID, "error", err, "bufferSize", len(buf))
 		}
 
-		retryTime := time.Duration(700) * time.Millisecond
+		retryTime := blockRetryDelay(attempt)
 		slog.Debug("waiting for retry", "retryTime", retryTime)
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(retryTime):
+		if err := waitBlockRetry(ctx, retryTime); err != nil {
+			return nil, err
 		}
 	}
 }
@@ -338,6 +338,7 @@ func (mp *miniPuller) downloadInto(ctx context.Context, w io.Writer, folderID st
 
 func newExperiences() *experiences {
 	return &experiences{
-		data: map[protocol.DeviceID]bool{},
+		data:  map[protocol.DeviceID]bool{},
+		rates: map[protocol.DeviceID]float64{},
 	}
 }
