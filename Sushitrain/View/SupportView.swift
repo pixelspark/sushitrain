@@ -387,6 +387,7 @@ struct TroubleshootingView: View {
 	@State private var showLog = false
 	@State private var showAllBookmarksRemoved = false
 	@State private var showResetDeviceIdentity = false
+	@State private var identityKeyInfo: SushitrainIdentityKeyInfo? = nil
 	@State private var showMaintenance = false
 	@State private var showBlockIndexDisabledForAllFolders = false
 	@State private var errorMessage: ErrorMessage? = nil
@@ -590,7 +591,29 @@ struct TroubleshootingView: View {
 				}
 			}
 
-			Section {
+			Section("Device identity") {
+				if let info = identityKeyInfo, info.commonName != "syncthing" {
+					LabeledContent("Common name") {
+						Text(verbatim: info.commonName)
+					}
+				}
+				LabeledContent("Key type") {
+					if let info = identityKeyInfo {
+						Text(verbatim: info.keyType)
+					}
+					else {
+						Text("Unknown")
+					}
+				}
+				LabeledContent("Key size") {
+					if let info = identityKeyInfo, info.keySizeBits > 0 {
+						Text("\(info.keySizeBits) bits")
+					}
+					else {
+						Text("Unknown")
+					}
+				}
+
 				Button("Reset device identity", role: .destructive) {
 					self.showResetDeviceIdentity = true
 				}
@@ -620,6 +643,7 @@ struct TroubleshootingView: View {
 			}
 		#endif
 		.task {
+			self.identityKeyInfo = try? appState.client.identityKeyInfo()
 			await self.updateDatabaseInfo()
 		}
 		.navigationTitle("Troubleshooting")
