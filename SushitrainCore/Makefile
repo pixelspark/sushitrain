@@ -7,7 +7,7 @@ PATH := $(shell pwd):/opt/homebrew/bin:$(HOME)/go/bin:$(PATH)
 SHELL := env PATH="$(PATH)" /bin/bash
 GO_VERSION := $(shell go version)
 
-.PHONY: clean install deps
+.PHONY: clean install deps check
 
 build: build/SushitrainCore.xcframework
 
@@ -33,3 +33,7 @@ clean:
 
 test:
 	go test ./... -tags noassets
+
+check:
+	go install golang.org/x/vuln/cmd/govulncheck@latest
+	govulncheck -tags noassets ./...
