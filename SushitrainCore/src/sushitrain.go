@@ -1823,7 +1823,7 @@ func (m *Measurements) actuallyMeasure() {
 	for _, device := range devices {
 		if m.client.app.Internals.IsConnectedTo(device.DeviceID) {
 			start := time.Now()
-			pingContext, _ := context.WithTimeout(ctx, time.Second*1)
+			pingContext, cancelPing := context.WithTimeout(ctx, time.Second*1)
 
 			// Make a faux request. This is expected to return a 'generic error' but we are not actually interested in the
 			// requested block anyway, just in the time it takes to respond.
@@ -1838,6 +1838,7 @@ func (m *Measurements) actuallyMeasure() {
 			} else {
 				slog.Info("ping error", "cause", pingContext.Err())
 			}
+			cancelPing()
 		}
 	}
 
