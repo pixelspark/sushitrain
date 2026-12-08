@@ -6,7 +6,7 @@ go 1.27.0
 
 replace github.com/gobwas/glob v0.2.3 => github.com/calmh/glob v0.0.0-20220615080505-1d823af5017b
 
-replace github.com/syncthing/syncthing => github.com/pixelspark/syncthing v1.30.0-rc.1.0.20261129144601-8bf1f7d5b769
+replace github.com/syncthing/syncthing => github.com/pixelspark/syncthing v1.30.0-rc.1.0.20261208173321-ee1b2d7821f4
 
 // gomobile includes tool dependencies in its generated module. Upgrade the legacy
 // genproto pulled in by go-licenses so it does not overlap the split API modules.
@@ -26,8 +26,8 @@ require (
 
 require (
 	buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go v1.36.12-20260825204119-511051f7f437.2 // indirect
-	buf.build/go/protovalidate v1.4.0 // indirect
-	cel.dev/cel-go v0.32.0 // indirect
+	buf.build/go/protovalidate v1.4.1 // indirect
+	cel.dev/cel-go v0.33.2 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	github.com/Azure/go-ntlmssp v0.1.1 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect

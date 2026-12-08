@@ -111,7 +111,7 @@ const (
 
 func NewClient(configPath string, filesPath string, saveLog bool) *Client {
 	// Set version info
-	build.Version = "v2.1.7"
+	build.Version = "v2.2.0"
 	build.Host = "t-shaped.nl"
 	build.User = "sushitrain"
 
