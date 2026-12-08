@@ -5900,6 +5900,52 @@
         }
       }
     },
+    "Are you sure you want to change the device ID for this device? The device will no longer be able to connect using the previous device ID." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Möchten Sie die Geräte-ID für dieses Gerät wirklich ändern? Das Gerät kann sich nicht mehr mit der vorherigen Geräte-ID verbinden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Está seguro de que desea cambiar el ID del dispositivo para este dispositivo? El dispositivo ya no podrá conectarse utilizando el ID de dispositivo anterior."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sei sicuro di voler cambiare l'ID del dispositivo per questo dispositivo? Il dispositivo non sarà più in grado di connettersi utilizzando l'ID del dispositivo precedente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスのデバイスIDを変更してもよろしいですか？このデバイスは以前のデバイスIDを使用して接続できなくなります。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weet je zeker dat je de apparaatcode voor dit apparaat wilt wijzigen? Het apparaat zal niet langer kunnen verbinden met de vorige apparaatcode."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ви впевнені, що хочете змінити ідентифікатор пристрою для цього пристрою? Пристрій більше не зможе підключатися, використовуючи попередній ідентифікатор пристрою."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您确定要更改此设备的设备ID吗？设备将无法使用以前的设备ID进行连接。"
+          }
+        }
+      }
+    },
     "Are you sure you want to clear the thumbnail cache?" : {
       "localizations" : {
         "de" : {
@@ -8648,6 +8694,98 @@
         }
       }
     },
+    "Change device ID" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräte-ID ändern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar ID del dispositivo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia ID dispositivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスIDを変更"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wijzig apparaatcode"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити ID пристрою"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改设备ID"
+          }
+        }
+      }
+    },
+    "Change device ID?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräte-ID ändern?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar ID de dispositivo?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiare ID dispositivo?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスIDを変更しますか？"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apparaatcode wijzigen?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змінити ID пристрою?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改设备ID？"
+          }
+        }
+      }
+    },
     "Change visibility" : {
       "localizations" : {
         "de" : {
@@ -10714,6 +10852,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法重新链接文件夹"
+          }
+        }
+      }
+    },
+    "Could not replace device identity" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geräteidentität konnte nicht ersetzt werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo reemplazar la identidad del dispositivo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile sostituire l'identità del dispositivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスのアイデンティティを置き換えることができませんでした"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kon apparaatidentiteit niet vervangen"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося замінити ідентифікатор пристрою"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法替换设备身份"
           }
         }
       }
@@ -19295,7 +19479,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apparaat-ID ophalen"
+            "value" : "Apparaatcode ophalen"
           }
         },
         "uk" : {
@@ -21043,7 +21227,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Als je de apparaatidentiteit opnieuw instelt, zal de apparaat-ID veranderen en moet je dit apparaat opnieuw toevoegen aan alle andere apparaten. De bestanden op dit apparaat worden niet verwijderd, maar synchronisatie zal niet werken totdat de andere apparaten de nieuwe identiteit van dit apparaat opnieuw hebben geaccepteerd. Het opnieuw instellen van de apparaatidentiteit is normaalgesproken alleen noodzakelijk als je bent gemigreerd van een ander apparaat. De app zal sluiten om de apparaatidentiteit opnieuw in te stellen. Dit kan niet ongedaan worden gemaakt!"
+            "value" : "Als je de apparaatidentiteit opnieuw instelt, zal de apparaatcode veranderen en moet je dit apparaat opnieuw toevoegen aan alle andere apparaten. De bestanden op dit apparaat worden niet verwijderd, maar synchronisatie zal niet werken totdat de andere apparaten de nieuwe identiteit van dit apparaat opnieuw hebben geaccepteerd. Het opnieuw instellen van de apparaatidentiteit is normaalgesproken alleen noodzakelijk als je bent gemigreerd van een ander apparaat. De app zal sluiten om de apparaatidentiteit opnieuw in te stellen. Dit kan niet ongedaan worden gemaakt!"
           }
         },
         "uk" : {
@@ -25036,6 +25220,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从不"
+          }
+        }
+      }
+    },
+    "New device identifier" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Gerätekennung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo identificador de dispositivo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuovo identificatore dispositivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいデバイス識別子"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nieuwe apparaatcode"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новий ідентифікатор пристрою"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新设备标识符"
           }
         }
       }
@@ -34725,7 +34955,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Korte apparaat-ID"
+            "value" : "Korte apparaatcode"
           }
         },
         "uk" : {
@@ -37807,7 +38037,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synctrain kan worden geconfigureerd om gebruik te maken van de diensten die worden aangeboden door de [Syncthing Foundation](https://syncthing.net/foundation) om andere apparaten te kunnen vinden en ermee te verbinden. Als dit is ingeschakeld, stuurt Synctrain je apparaat-ID en IP-adressen naar deze diensten."
+            "value" : "Synctrain kan worden geconfigureerd om gebruik te maken van de diensten die worden aangeboden door de [Syncthing Foundation](https://syncthing.net/foundation) om andere apparaten te kunnen vinden en ermee te verbinden. Als dit is ingeschakeld, stuurt Synctrain je apparaatcode en IP-adressen naar deze diensten."
           }
         },
         "uk" : {
@@ -43431,7 +43661,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Om anderen te laten helpen met het oplossen van problemen, kunt je hen een ondersteuningspakket sturen. Dit pakket bevat technische informatie over de app. **Let op: hoewel de app gebruikersnamen, IP-adressen en apparaat-ID's in het pakket redigeert, kan deze nog steeds persoonlijk identificeerbare informatie bevatten, zoals mapnamen. Controleer de inhoud van het pakket voordat je dit naar anderen stuurt.**"
+            "value" : "Om anderen te laten helpen met het oplossen van problemen, kunt je hen een ondersteuningspakket sturen. Dit pakket bevat technische informatie over de app. **Let op: hoewel de app gebruikersnamen, IP-adressen en apparaatcodes in het pakket redigeert, kan deze nog steeds persoonlijk identificeerbare informatie bevatten, zoals mapnamen. Controleer de inhoud van het pakket voordat je dit naar anderen stuurt.**"
           }
         },
         "uk" : {
@@ -43799,7 +44029,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Om bestanden te synchroniseren moet je een apparaat koppelen. Selecteer een apparaat hieronder of voeg deze handmatig toe met een apparaat-ID."
+            "value" : "Om bestanden te synchroniseren moet je een apparaat koppelen. Selecteer een apparaat hieronder of voeg deze handmatig toe met een apparaatcode."
           }
         },
         "uk" : {

@@ -257,3 +257,61 @@ func (peer *Peer) SetAddresses(addrs *ListOfStrings) error {
 		cfg.Addresses = addrs.data
 	})
 }
+
+// ReplaceIdentity preserves device settings and sharing while changing the identity.
+func (peer *Peer) ReplaceIdentity(deviceID string) error {
+	newID, err := protocol.DeviceIDFromString(deviceID)
+	if err != nil {
+		return err
+	}
+	var validationErr error
+	err = peer.client.changeConfiguration(func(cfg *config.Configuration) {
+		validationErr = replaceDeviceIdentity(cfg, peer.deviceID, newID, peer.client.deviceID())
+	})
+	if validationErr != nil {
+		return validationErr
+	}
+	return err
+}
+
+func replaceDeviceIdentity(cfg *config.Configuration, oldID, newID, localID protocol.DeviceID) error {
+	if oldID == localID {
+		return fmt.Errorf("cannot replace this device's own identity")
+	}
+	if newID == protocol.EmptyDeviceID || newID == localID {
+		return fmt.Errorf("invalid replacement device ID")
+	}
+	if newID == oldID {
+		return fmt.Errorf("the new device ID must be different from the current device ID")
+	}
+	oldIndex := -1
+	for i, device := range cfg.Devices {
+		if device.DeviceID == newID {
+			return fmt.Errorf("the device ID is already in use by another device")
+		}
+		if device.DeviceID == oldID {
+			oldIndex = i
+		}
+	}
+	if oldIndex < 0 {
+		return fmt.Errorf("the device no longer exists")
+	}
+	cfg.Devices[oldIndex].DeviceID = newID
+	for i := range cfg.Devices {
+		if cfg.Devices[i].IntroducedBy == oldID {
+			cfg.Devices[i].IntroducedBy = newID
+		}
+	}
+	for i := range cfg.Folders {
+		for j := range cfg.Folders[i].Devices {
+			device := &cfg.Folders[i].Devices[j]
+			if device.DeviceID == oldID {
+				device.DeviceID = newID
+			}
+			if device.IntroducedBy == oldID {
+				device.IntroducedBy = newID
+			}
+		}
+	}
+	return nil
+}

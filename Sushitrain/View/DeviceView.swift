@@ -26,6 +26,7 @@ struct DeviceView: View {
 	@State private var lastAddress: String = ""
 	@State private var showAddresses: Bool = false
 	@State private var showConfirmUnlink = false
+	@State private var showReplaceIdentity = false
 	@State private var editSharingWith: SushitrainFolder? = nil
 	@State private var compressionError: ErrorMessage? = nil
 
@@ -67,6 +68,14 @@ struct DeviceView: View {
 					deviceID: self.device.deviceID()
 				)
 			}
+		}
+		.sheet(
+			isPresented: $showReplaceIdentity,
+			onDismiss: {
+				if !device.exists() { self.dismiss() }
+			}
+		) {
+			AddDeviceView(suggestedDeviceID: .constant(""), shown: $showReplaceIdentity, replacingDevice: device)
 		}
 		.navigationTitle(!device.exists() || device.name().isEmpty ? device.deviceID() : device.name())
 		.errorAlert($compressionError)
@@ -168,6 +177,13 @@ struct DeviceView: View {
 		}
 
 		Section {
+			Button("Change device ID", systemImage: "arrow.triangle.2.circlepath") {
+				showReplaceIdentity = true
+			}
+			#if os(macOS)
+				.buttonStyle(.link)
+			#endif
+
 			Button("Unlink device", systemImage: "trash", role: .destructive) {
 				self.showConfirmUnlink = true
 			}
