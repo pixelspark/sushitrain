@@ -304,21 +304,33 @@ func (p *customFile) Name() string {
 }
 
 func (cf *customFile) Read(p []byte) (n int, err error) {
-	n, err = cf.ReadAt(p, cf.position)
-	return
+	cf.mut.Lock()
+	defer cf.mut.Unlock()
+
+	if cf.position >= int64(len(cf.data)) {
+		return 0, io.EOF
+	}
+	n = copy(p, cf.data[cf.position:])
+	cf.position += int64(n)
+	return n, nil
 }
 
 func (cf *customFile) ReadAt(p []byte, offset int64) (n int, err error) {
 	cf.mut.Lock()
 	defer cf.mut.Unlock()
 
+	if offset < 0 {
+		return 0, errors.New("read at negative offset")
+	}
 	if offset >= int64(len(cf.data)) {
 		return 0, io.EOF
 	}
 
-	n = copy(p, cf.data[int(offset):])
-	cf.position = offset + int64(n)
-	return n, nil
+	n = copy(p, cf.data[offset:])
+	if n < len(p) {
+		err = io.EOF
+	}
+	return n, err
 }
 
 var errSeekBeforeStart = errors.New("seek before start")
@@ -327,26 +339,23 @@ func (cf *customFile) Seek(offset int64, whence int) (int64, error) {
 	cf.mut.Lock()
 	defer cf.mut.Unlock()
 
-	size := cf.info.Size()
-
+	var position int64
 	switch whence {
 	case io.SeekCurrent:
-		cf.position += offset
+		position = cf.position + offset
 	case io.SeekEnd:
-		cf.position = size - offset
+		position = int64(len(cf.data)) + offset
 	case io.SeekStart:
-		cf.position = offset
+		position = offset
+	default:
+		return cf.position, errors.New("invalid seek whence")
 	}
 
-	if cf.position < 0 {
-		cf.position = 0
+	if position < 0 {
 		return cf.position, errSeekBeforeStart
 	}
 
-	if cf.position > size {
-		cf.position = size
-		return cf.position, io.EOF
-	}
+	cf.position = position
 	return cf.position, nil
 }
 
