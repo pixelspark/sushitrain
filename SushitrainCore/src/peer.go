@@ -81,7 +81,11 @@ func (peer *Peer) SetName(name string) error {
 }
 
 func (peer *Peer) Addresses() *ListOfStrings {
-	return List(peer.deviceConfiguration().Addresses)
+	dc := peer.deviceConfiguration()
+	if dc == nil {
+		return NewListOfStrings()
+	}
+	return List(dc.Addresses)
 }
 
 func (peer *Peer) IsConnected() bool {
@@ -111,7 +115,7 @@ func (peer *Peer) IsPaused() bool {
 	if dc == nil {
 		return true
 	}
-	return peer.deviceConfiguration().Paused
+	return dc.Paused
 }
 
 func (peer *Peer) SetUntrusted(untrusted bool) error {
@@ -126,7 +130,7 @@ func (peer *Peer) IsUntrusted() bool {
 		return true
 	}
 
-	return peer.deviceConfiguration().Untrusted
+	return dc.Untrusted
 }
 
 func (peer *Peer) SetIntroducer(introducer bool) error {
@@ -141,7 +145,7 @@ func (peer *Peer) IsIntroducer() bool {
 		return false
 	}
 
-	return peer.deviceConfiguration().Introducer
+	return dc.Introducer
 }
 
 func (peer *Peer) Compression() string {
@@ -176,7 +180,7 @@ func (peer *Peer) IntroducedBy() *Peer {
 		return nil
 	}
 
-	did := peer.deviceConfiguration().IntroducedBy
+	did := dc.IntroducedBy
 	if did.Equals(protocol.EmptyDeviceID) {
 		return nil
 	}
