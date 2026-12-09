@@ -886,8 +886,8 @@ func (clt *Client) PeerWithShortID(shortID string) *Peer {
 func (clt *Client) SetAllFoldersSuspended(suspend bool) error {
 	return clt.changeConfiguration(func(cfg *config.Configuration) {
 		for _, folder := range cfg.Folders {
-			if folder.PullBlocks == suspend {
-				folder.PullBlocks = !suspend
+			if folder.BlockPulling == suspend {
+				folder.BlockPulling = !suspend
 				cfg.SetFolder(folder)
 			}
 		}
