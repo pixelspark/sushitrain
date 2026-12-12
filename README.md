@@ -97,6 +97,8 @@ To select a specific version:
 
 To use the `main` branch, run `go get -u github.com/syncthing/syncthing@main` in the `SushitrainCore` directory.
 
+To obtain the Go version for a Git branch, run e.g. `go mod download --json github.com/pixelspark/syncthing@HASH | jq '.Version'`.
+
 ### Using a local version of Syncthing
 
 Edit `go.mod`:
