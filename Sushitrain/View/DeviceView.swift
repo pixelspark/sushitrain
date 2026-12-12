@@ -24,6 +24,7 @@ struct DeviceView: View {
 	@State private var sharedFolders: [SushitrainFolder] = []
 	@State private var otherFolders: [SushitrainFolder] = []
 	@State private var lastAddress: String = ""
+	@State private var connectionStats: SushitrainPeerConnectionStats? = nil
 	@State private var showAddresses: Bool = false
 	@State private var showConfirmUnlink = false
 	@State private var showReplaceIdentity = false
@@ -96,6 +97,7 @@ struct DeviceView: View {
 			!folder.isShared(withDeviceID: deviceID)
 		}
 		let lastAddress = client.getLastPeerAddress(self.device.deviceID())
+		let connectionStats = self.device.connectionStats()
 
 		Task { @MainActor in
 			withAnimation {
@@ -103,6 +105,7 @@ struct DeviceView: View {
 				self.otherFolders = otherFolders
 			}
 			self.lastAddress = lastAddress
+			self.connectionStats = connectionStats
 		}
 	}
 
@@ -246,7 +249,7 @@ struct DeviceView: View {
 		// Connection details
 		if device.isConnected() {
 			let latency = appState.client.measurements?.latency(for: device.deviceID())
-			if latency != nil || !lastAddress.isEmpty {
+			if connectionStats != nil || latency != nil || !lastAddress.isEmpty {
 				Section("Connection details") {
 					if let latency, !latency.isNaN {
 						LabeledContent("Latency") {
@@ -267,8 +270,42 @@ struct DeviceView: View {
 							}
 						}
 					}
+
+					if let connectionStats {
+						LabeledContent("Connections") {
+							Text(verbatim: connectionStats.formattedConnectionCount)
+						}
+						
+						if !connectionStats.clientVersion.isEmpty {
+							LabeledContent("Version", value: connectionStats.clientVersion)
+						}
+
+						if !connectionStats.crypto.isEmpty {
+							LabeledContent("Crypto", value: connectionStats.crypto)
+						}
+					}
 				}
 			}
+		}
+
+		Section {
+			// Device addresses configuration
+			Button("Addresses...", systemImage: "envelope.front") {
+				showAddresses = true
+			}
+			.sheet(isPresented: $showAddresses) {
+				NavigationStack {
+					DeviceAddressesView(device: device)
+						.toolbar {
+							SheetButton(role: .done) {
+								showAddresses = false
+							}
+						}
+				}
+			}
+			#if os(macOS)
+				.buttonStyle(.link)
+			#endif
 		}
 
 		// Last seen and watchdog
@@ -300,24 +337,6 @@ struct DeviceView: View {
 			}
 			.pickerStyle(.menu)
 		}
-
-		// Device addresses configuration
-		Button("Addresses...", systemImage: "envelope.front") {
-			showAddresses = true
-		}
-		.sheet(isPresented: $showAddresses) {
-			NavigationStack {
-				DeviceAddressesView(device: device)
-					.toolbar {
-						SheetButton(role: .done) {
-							showAddresses = false
-						}
-					}
-			}
-		}
-		#if os(macOS)
-			.buttonStyle(.link)
-		#endif
 	}
 
 	@ViewBuilder private func tabSwitcher() -> some View {

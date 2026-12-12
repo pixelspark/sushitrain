@@ -99,6 +99,30 @@ func (peer *Peer) IsConnected() bool {
 	return peer.client.app.Internals.IsConnectedTo(peer.deviceID)
 }
 
+// PeerConnectionStats is a snapshot of the active connection details exposed to Swift.
+type PeerConnectionStats struct {
+	ClientVersion            string
+	SecondaryConnectionCount int
+	Crypto                   string
+}
+
+func (peer *Peer) ConnectionStats() *PeerConnectionStats {
+	if peer.client.app == nil || peer.client.app.Internals == nil {
+		return nil
+	}
+
+	stats, ok := peer.client.app.Internals.ConnectionStatsPerDevice()[peer.DeviceID()]
+	if !ok || !stats.Connected {
+		return nil
+	}
+
+	return &PeerConnectionStats{
+		ClientVersion:            stats.ClientVersion,
+		SecondaryConnectionCount: len(stats.Secondary),
+		Crypto:                   stats.Primary.Crypto,
+	}
+}
+
 func (peer *Peer) SetPaused(paused bool) error {
 	return peer.client.changeConfiguration(func(cfg *config.Configuration) {
 		dc, ok := cfg.DeviceMap()[peer.deviceID]

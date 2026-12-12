@@ -53,6 +53,12 @@ extension SushitrainPeer {
 	}
 }
 
+extension SushitrainPeerConnectionStats {
+	var formattedConnectionCount: String {
+		secondaryConnectionCount > 0 ? "1+\(secondaryConnectionCount)" : "1"
+	}
+}
+
 extension SushitrainDate {
 	public func date() -> Date? {
 		if self.unixMilliseconds() == 0 {

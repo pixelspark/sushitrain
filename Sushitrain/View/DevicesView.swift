@@ -19,13 +19,20 @@ struct DevicesView: View {
 }
 
 private struct DeviceMetricView: View {
+	private struct UpdateID: Hashable {
+		let deviceID: String
+		let metric: DeviceMetric
+		let eventCounter: Int
+	}
+
 	@Environment(AppState.self) private var appState
 
 	let device: SushitrainPeer
 	let metric: DeviceMetric
 
 	@State private var measurement: Double? = nil
-	@State private var address: String? = nil
+	@State private var textValue: String? = nil
+	@State private var lastUpdateID: UpdateID? = nil
 
 	static let formatter = ByteCountFormatter()
 
@@ -34,6 +41,7 @@ private struct DeviceMetricView: View {
 	}
 
 	@ViewBuilder private func metricView() -> some View {
+		let updateID = UpdateID(deviceID: device.deviceID(), metric: metric, eventCounter: appState.eventCounter)
 		ZStack {
 			switch self.metric {
 			case .none:
@@ -50,9 +58,9 @@ private struct DeviceMetricView: View {
 					EmptyView()
 				}
 
-			case .lastAddress:
-				if let la = self.address {
-					Text(la)
+			case .lastAddress, .version, .connectionCount, .crypto:
+				if let textValue = self.textValue {
+					Text(verbatim: textValue)
 				}
 				else {
 					EmptyView()
@@ -88,21 +96,23 @@ private struct DeviceMetricView: View {
 					EmptyView()
 				}
 			}
-		}.task {
-			await self.update()
-		}
-		.onChange(of: self.metric) { _, _ in
-			self.measurement = nil
-			Task {
-				await self.update()
+		}.task(id: updateID) {
+			// Keep the current value visible during refreshes of the same metric.
+			if lastUpdateID?.deviceID != updateID.deviceID || lastUpdateID?.metric != updateID.metric {
+				self.measurement = nil
+				self.textValue = nil
 			}
+			self.lastUpdateID = updateID
+			await self.update()
 		}
 	}
 
 	private func update() async {
-		(self.measurement, self.address) = await Task { @concurrent in
+		let result = await Task { @concurrent in
 			return await self.calculateMeasurement()
 		}.value
+		guard !Task.isCancelled else { return }
+		(self.measurement, self.textValue) = result
 	}
 
 	private nonisolated func calculateMeasurement() async -> (Double?, String?) {
@@ -115,6 +125,15 @@ private struct DeviceMetricView: View {
 
 			case .lastAddress:
 				return (nil, client.getLastPeerAddress(self.device.deviceID()))
+
+			case .version:
+				return (nil, device.connectionStats()?.clientVersion)
+
+			case .connectionCount:
+				return (nil, device.connectionStats()?.formattedConnectionCount)
+
+			case .crypto:
+				return (nil, device.connectionStats()?.crypto)
 
 			case .lastSeenAgo:
 				if let ls = device.lastSeen()?.date() {
@@ -238,6 +257,10 @@ struct LatencyView: View {
 					Image(systemName: "envelope.front")
 					Text("Address")
 				}.tag(DeviceMetric.lastAddress)
+
+				Label("Version", systemImage: "info.circle").tag(DeviceMetric.version)
+				Label("Connections", systemImage: "network").tag(DeviceMetric.connectionCount)
+				Label("Crypto", systemImage: "lock.shield").tag(DeviceMetric.crypto)
 			}
 			.pickerStyle(.inline)
 		}
@@ -503,6 +526,26 @@ struct LatencyView: View {
 									case .discoveredDevice(let s): Text(self.appState.client.getLastPeerAddress(s)).monospaced()
 									}
 								}.width(min: 100, ideal: 200).defaultVisibility(.hidden).customizationID("lastAddress")
+
+								Group {
+									TableColumn("Version") { (row: DevicesGridRow) in
+										if case .connectedDevice(let peer) = row {
+											DeviceMetricView(device: peer, metric: .version).environment(self.appState)
+										}
+									}.width(min: 100, ideal: 150).defaultVisibility(.hidden).customizationID("version")
+
+									TableColumn("Connections") { (row: DevicesGridRow) in
+										if case .connectedDevice(let peer) = row {
+											DeviceMetricView(device: peer, metric: .connectionCount).environment(self.appState)
+										}
+									}.width(min: 70, ideal: 90).alignment(.numeric).defaultVisibility(.hidden).customizationID("connectionCount")
+
+									TableColumn("Crypto") { (row: DevicesGridRow) in
+										if case .connectedDevice(let peer) = row {
+											DeviceMetricView(device: peer, metric: .crypto).environment(self.appState)
+										}
+									}.width(min: 100, ideal: 250).defaultVisibility(.hidden).customizationID("crypto")
+								}
 
 								Group {
 									// Introduced by

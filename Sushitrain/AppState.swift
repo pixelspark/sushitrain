@@ -27,6 +27,9 @@ enum DeviceMetric: String {
 	case shortID = "shortID"
 	case lastSeenAgo = "lastSeenAgo"
 	case lastAddress = "lastAddress"
+	case version = "version"
+	case connectionCount = "connectionCount"
+	case crypto = "crypto"
 }
 
 #if os(macOS)
