@@ -6,7 +6,7 @@ go 1.27.0
 
 replace github.com/gobwas/glob v0.2.3 => github.com/calmh/glob v0.0.0-20220615080505-1d823af5017b
 
-replace github.com/syncthing/syncthing => github.com/pixelspark/syncthing v1.30.0-rc.1.0.20261209214324-512051abc50b
+replace github.com/syncthing/syncthing => github.com/pixelspark/syncthing v1.30.0-rc.1.0.20261212093406-a7966269da7a
 
 // gomobile includes tool dependencies in its generated module. Upgrade the legacy
 // genproto pulled in by go-licenses so it does not overlap the split API modules.
