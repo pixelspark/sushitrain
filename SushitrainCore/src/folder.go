@@ -1098,6 +1098,18 @@ func (fld *Folder) removeRedundantChildren(ffs fs.Filesystem, path string, direc
 					return nil
 				}
 
+				if info.IsRegular() {
+					// The global entry may lag behind the file on disk (e.g. an edit that was not scanned yet)
+					redundant, err := fld.isLocalCopyRedundant(ffs, childPath)
+					if err != nil {
+						return err
+					}
+					if redundant {
+						toDelete = append(toDelete, childPath)
+					}
+					return nil
+				}
+
 				lst, err := entry.PeersWithFullCopy()
 				if err != nil {
 					return err
@@ -1158,6 +1170,15 @@ func (fld *Folder) deleteLocalFileAndRedundantChildren(path string) error {
 		if err != nil {
 			return err
 		}
+	} else if stat.IsRegular() {
+		// The selection was checked before the ignore file changed, but the file may have been modified since
+		redundant, err := fld.isLocalCopyRedundant(ffs, path)
+		if err != nil {
+			return err
+		}
+		if !redundant {
+			return errLocalCopyNotRedundant
+		}
 	}
 
 	err = ffs.Remove(path)
@@ -1167,6 +1188,78 @@ func (fld *Folder) deleteLocalFileAndRedundantChildren(path string) error {
 
 	deleteEmptyParentDirectories(ffs, path)
 	return nil
+}
+
+var errLocalCopyNotRedundant = errors.New("the local copy differs from the version known to other devices, or no connected device has that version in full")
+
+// Reports whether the file on disk is the current global version, using the same size and modification time
+// comparison the Syncthing scanner uses to decide that a file has not changed.
+func localCopyMatchesGlobal(local fs.FileInfo, global protocol.FileInfo, modTimeWindow time.Duration) bool {
+	if !local.IsRegular() || global.IsDeleted() || global.IsInvalid() || global.IsDirectory() || global.IsSymlink() {
+		return false
+	}
+	return local.Size() == global.Size && protocol.ModTimeEqual(local.ModTime(), global.ModTime(), modTimeWindow)
+}
+
+// Reports whether the local copy of a regular file can be removed without losing data: the file on disk must be
+// the current global version, and a connected peer must have that version in full. A local edit that has not been
+// scanned yet does not match the global version, and a scanned local edit is not available on any peer.
+func (fld *Folder) isLocalCopyRedundant(ffs fs.Filesystem, path string) (bool, error) {
+	local, err := ffs.Lstat(path)
+	if err != nil {
+		return false, err
+	}
+	cfg := fld.folderConfiguration()
+	if cfg == nil {
+		return false, errors.New("folder does not exist")
+	}
+	entry, err := fld.GetFileInformation(path)
+	if err != nil {
+		return false, err
+	}
+	if entry == nil || !localCopyMatchesGlobal(local, entry.info, cfg.ModTimeWindow()) {
+		slog.Info("refusing to delete file because the local copy is not the global version", "path", path)
+		return false, nil
+	}
+	peers, err := entry.PeersWithFullCopy()
+	if err != nil {
+		return false, err
+	}
+	if peers.Count() == 0 {
+		slog.Info("refusing to delete file because there are no peers with a full copy", "path", path)
+		return false, nil
+	}
+	return true, nil
+}
+
+// Returns the requested selection changes without the deselections of local files that cannot be removed safely.
+// Those files stay selected, so local changes keep synchronizing. Deselections of directories are kept; their
+// children are checked one by one when they are removed.
+func withoutUnsafeDeselections(ffs fs.Filesystem, paths map[string]bool, isRedundant func(fs.Filesystem, string) (bool, error)) (map[string]bool, []error) {
+	allowed := make(map[string]bool, len(paths))
+	var refused []error
+	for path, selected := range paths {
+		if !selected {
+			info, err := ffs.Lstat(path)
+			if err != nil && !fs.IsNotExist(err) {
+				refused = append(refused, fmt.Errorf("not deselecting %q: %w", path, err))
+				continue
+			}
+			if err == nil && info.IsRegular() {
+				redundant, err := isRedundant(ffs, path)
+				if err != nil {
+					refused = append(refused, fmt.Errorf("not deselecting %q: %w", path, err))
+					continue
+				}
+				if !redundant {
+					refused = append(refused, fmt.Errorf("not deselecting %q: %w", path, errLocalCopyNotRedundant))
+					continue
+				}
+			}
+		}
+		allowed[path] = selected
+	}
+	return allowed, refused
 }
 
 func (fld *Folder) reloadIgnores() error {
@@ -1338,6 +1431,17 @@ func (fld *Folder) setExplicitlySelected(paths map[string]bool) error {
 		}
 	}
 
+	// Check deselected files before the ignore file changes: once a file is ignored, its local changes no longer
+	// synchronize, so a file that cannot be removed safely must stay selected.
+	cfg := fld.folderConfiguration()
+	if cfg == nil {
+		return errors.New("folder does not exist")
+	}
+	paths, refused := withoutUnsafeDeselections(cfg.Filesystem(), paths, fld.isLocalCopyRedundant)
+	if len(paths) == 0 {
+		return errors.Join(refused...)
+	}
+
 	ignores, err := fld.changeSelection(func(selection *selection) error {
 		if !selection.isSelectiveIgnore() {
 			return errors.New("folder is not a selective folder")
@@ -1352,7 +1456,7 @@ func (fld *Folder) setExplicitlySelected(paths map[string]bool) error {
 	}
 
 	// Delete local files that are not selected anymore
-	var deletionErrors []error
+	deletionErrors := refused
 	for path, selected := range paths {
 		if !selected {
 			// Check if not still implicitly selected
