@@ -43,6 +43,8 @@ class QuickActionService: ObservableObject {
 #if os(macOS)
 	@MainActor
 	class AppDelegate: NSObject, NSApplicationDelegate {
+		static let rehideHiddenFoldersNotification = Notification.Name("rehideHiddenFolders")
+		private var rehideHiddenFoldersTask: Task<Void, Never>?
 		weak var appState: AppState?
 		let incomingFiles = IncomingFiles()
 		var openWindow: OpenWindowAction? {
@@ -50,16 +52,33 @@ class QuickActionService: ObservableObject {
 		}
 
 		func applicationDidBecomeActive(_ notification: Notification) {
-			rehideHiddenFolders()
+			rehideHiddenFoldersTask?.cancel()
+			rehideHiddenFoldersTask = nil
 		}
 
 		func applicationDidResignActive(_ notification: Notification) {
-			rehideHiddenFolders()
+			rehideHiddenFoldersTask?.cancel()
+			rehideHiddenFoldersTask = nil
+			guard appState?.userSettings.rehideHiddenFoldersOnActivate == true else { return }
+
+			rehideHiddenFoldersTask = Task { [weak self] in
+				do {
+					try await Task.sleep(for: .seconds(30))
+				}
+				catch {
+					return
+				}
+				guard !Task.isCancelled, let self else { return }
+				self.rehideHiddenFoldersTask = nil
+				guard !NSApplication.shared.isActive else { return }
+				self.rehideHiddenFolders()
+			}
 		}
 
 		private func rehideHiddenFolders() {
 			guard let userSettings = appState?.userSettings, userSettings.rehideHiddenFoldersOnActivate else { return }
 			userSettings.hideHiddenFolders = true
+			NotificationCenter.default.post(name: Self.rehideHiddenFoldersNotification, object: nil)
 		}
 
 		func application(_ application: NSApplication, open urls: [URL]) {

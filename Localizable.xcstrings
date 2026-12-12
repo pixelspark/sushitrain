@@ -47496,48 +47496,48 @@
         }
       }
     },
-    "When enabled, hidden folders will be hidden in the folder list again each time the app becomes active or inactive." : {
+    "When enabled, hidden folders will be hidden in the folder list again after the app has been inactive for 30 seconds." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn aktiviert, werden versteckte Ordner jedes Mal, wenn die App aktiv oder inaktiv wird, erneut in der Ordnerliste ausgeblendet."
+            "value" : "Wenn diese Option aktiviert ist, werden versteckte Ordner nach 30 Sekunden Inaktivität der App wieder in der Ordnerliste ausgeblendet."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuando está activada, las carpetas ocultas se ocultarán de nuevo en la lista de carpetas cada vez que la aplicación se active o desactive."
+            "value" : "Cuando está activado, las carpetas ocultas volverán a estar ocultas en la lista de carpetas después de que la aplicación haya estado inactiva durante 30 segundos."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quando abilitato, le cartelle nascoste verranno nuovamente nascoste nell'elenco delle cartelle ogni volta che l'app diventa attiva o inattiva."
+            "value" : "Quando attivato, le cartelle nascoste verranno nuovamente nascoste nell'elenco delle cartelle dopo che l'app è rimasta inattiva per 30 secondi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有効にすると、アプリがアクティブまたは非アクティブになるたびに、非表示フォルダはフォルダリストで再び隠されます。"
+            "value" : "有効にすると、アプリが30秒間非アクティブになると、非表示フォルダがフォルダリストに再度非表示になります。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wanneer ingeschakeld, worden verborgen mappen weer verborgen in de mappenlijst telkens wanneer de app actief of inactief wordt."
+            "value" : "Wanneer ingeschakeld, worden verborgen mappen weer verborgen in de mappenlijst nadat de app 30 seconden inactief is geweest."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Якщо ввімкнено, приховані папки будуть знову приховані у списку папок щоразу, коли додаток стає активним або неактивним."
+            "value" : "Коли увімкнено, приховані папки знову будуть приховані у списку папок після того, як застосунок буде неактивним протягом 30 секунд."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "启用后，每次应用程序变为活动或非活动状态时，隐藏文件夹将在文件夹列表中再次隐藏。"
+            "value" : "启用后，隐藏文件夹将在应用程序不活动30秒后再次隐藏在文件夹列表中。"
           }
         }
       }

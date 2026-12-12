@@ -1144,7 +1144,7 @@ struct ViewSettingsView: View {
 			} footer: {
 				#if os(macOS)
 					Text(
-						"When enabled, hidden folders will be hidden in the folder list again each time the app becomes active or inactive."
+						"When enabled, hidden folders will be hidden in the folder list again after the app has been inactive for 30 seconds."
 					)
 				#else
 					Text(

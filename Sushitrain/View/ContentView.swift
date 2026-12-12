@@ -307,12 +307,9 @@ private struct ContentView: View {
 		}
 		#if os(macOS)
 			.onReceive(
-				NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-					.merge(with: NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification))
+				NotificationCenter.default.publisher(for: AppDelegate.rehideHiddenFoldersNotification)
 			) { _ in
-				if self.appState.userSettings.rehideHiddenFoldersOnActivate {
-					self.leaveHiddenFolder()
-				}
+				self.leaveHiddenFolder()
 			}
 		#endif
 

@@ -275,7 +275,7 @@ struct DeviceView: View {
 						LabeledContent("Connections") {
 							Text(verbatim: connectionStats.formattedConnectionCount)
 						}
-						
+
 						if !connectionStats.clientVersion.isEmpty {
 							LabeledContent("Version", value: connectionStats.clientVersion)
 						}

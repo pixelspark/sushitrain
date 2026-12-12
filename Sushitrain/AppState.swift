@@ -130,7 +130,7 @@ class SushitrainDelegate: NSObject {
 	// Default sort preference for (non-table) browsers
 	@AppStorage("browserSort") var defaultBrowserSort: AsJSON<BrowserViewSort> = AsJSON(BrowserViewSort())
 
-	// Whether to re-enable hideHiddenFolders when app comes to the foreground (also on deactivation on macOS)
+	// Whether to re-enable hideHiddenFolders on foregrounding (after 30 seconds of inactivity on macOS)
 	@AppStorage("rehideHiddenFoldersOnActivate") var rehideHiddenFoldersOnActivate: Bool = false
 
 	#if os(macOS)
