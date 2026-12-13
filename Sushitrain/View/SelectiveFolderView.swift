@@ -241,7 +241,7 @@ struct SelectiveFolderView: View {
 			}
 			catch let error {
 				DispatchQueue.main.async {
-					self.error = ErrorMessage(error)
+					self.reportDeselectionError(error)
 				}
 			}
 			Task { @MainActor in
@@ -280,7 +280,7 @@ struct SelectiveFolderView: View {
 				}
 				catch {
 					DispatchQueue.main.async {
-						self.error = ErrorMessage(error)
+						self.reportDeselectionError(error)
 					}
 				}
 				Task { @MainActor in
@@ -324,13 +324,6 @@ struct SelectiveFolderView: View {
 
 		if !paths.isEmpty {
 			try await self.deselect(paths: paths, includingLastCopy: includingLastCopy)
-
-			DispatchQueue.main.async {
-				showToast(
-					Toast(
-						title: "\(paths.count) items deselected", image: "pin.slash",
-						subtitle: "The items will not be synchronized with this device anymore"))
-			}
 		}
 	}
 
@@ -384,7 +377,9 @@ struct SelectiveFolderView: View {
 			try await self.deselect(paths: items, includingLastCopy: false)
 		}
 		catch {
-			Log.warn("Could not deselect prefix \(path): \(error.localizedDescription)")
+			self.reportDeselectionError(error)
+			// A batch can partially succeed before returning its combined error.
+			await self.update()
 		}
 	}
 
@@ -400,12 +395,26 @@ struct SelectiveFolderView: View {
 			}.value
 		}
 		catch {
-			Log.warn("Could not deselect: \(error.localizedDescription)")
+			self.reportDeselectionError(error)
 		}
 
 		Task { @MainActor in
 			await self.update()
 		}
+	}
+
+	private func reportDeselectionError(_ error: Error) {
+		// The core combines all failures in a batch. Present one alert, keeping the details in the log.
+		Log.warn("Could not deselect: \(error.localizedDescription)")
+		self.error = ErrorMessage(
+			NSError(
+				domain: "Deselection", code: 1,
+				userInfo: [
+					NSLocalizedDescriptionKey: String(
+						localized:
+							"Some items could not be removed from this device. Files with local changes or without another available copy must stay synchronized. Make sure another device is connected and has finished synchronizing, then try again."
+					)
+				]))
 	}
 }
 

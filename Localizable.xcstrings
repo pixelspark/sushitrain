@@ -36214,6 +36214,52 @@
         }
       }
     },
+    "Some items could not be removed from this device. Files with local changes or without another available copy must stay synchronized. Make sure another device is connected and has finished synchronizing, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige Elemente konnten nicht von diesem Gerät entfernt werden. Dateien mit lokalen Änderungen oder ohne verfügbare Kopie müssen synchronisiert bleiben. Stellen Sie sicher, dass ein anderes Gerät verbunden ist und die Synchronisierung abgeschlossen hat, und versuchen Sie es dann erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos elementos no se pudieron eliminar de este dispositivo. Los archivos con cambios locales o sin otra copia disponible deben mantenerse sincronizados. Asegúrese de que otro dispositivo esté conectado y haya terminado de sincronizar, luego intente de nuevo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcuni elementi non possono essere rimossi da questo dispositivo. I file con modifiche locali o senza un'altra copia disponibile devono rimanere sincronizzati. Assicurati che un altro dispositivo sia collegato e abbia terminato la sincronizzazione, quindi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスから削除できない項目があります。ローカルの変更があるファイルや、他に利用可能なコピーがないファイルは同期を維持する必要があります。別のデバイスが接続され、同期が完了していることを確認してから、再試行してください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommige items konden niet van dit apparaat worden verwijderd. Bestanden met lokale wijzigingen of zonder beschikbare kopie moeten gesynchroniseerd blijven. Zorg ervoor dat een ander apparaat is verbonden en klaar is met synchroniseren, en probeer het daarna opnieuw."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Деякі елементи не вдалося видалити з цього пристрою. Файли з локальними змінами або без іншої доступної копії повинні залишатися синхронізованими. Переконайтеся, що інший пристрій підключено і завершено синхронізацію, а потім спробуйте ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "某些项目无法从此设备中移除。具有本地更改或无其他可用副本的文件必须保持同步。请确保另一台设备已连接并完成同步，然后重试。"
+          }
+        }
+      }
+    },
     "Sort" : {
       "localizations" : {
         "de" : {
