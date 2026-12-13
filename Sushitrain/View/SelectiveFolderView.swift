@@ -23,6 +23,7 @@ struct SelectiveFolderView: View {
 	@State private var showConfirmClearSelectionHard = false
 	@State private var showConfirmClearSelectionSoft = false
 	@State private var listSelection = Set<String>()
+	@State private var pendingDeselection: [String]? = nil
 
 	#if os(iOS)
 		@Environment(\.editMode) private var editMode
@@ -60,22 +61,7 @@ struct SelectiveFolderView: View {
 								path: item,
 								folder: folder,
 								onDeselected: { await self.update() },
-								deselect: {
-									Task {
-										do {
-											let entry = try folder.getFileInformation(item)
-											if try entry.checkedIsExplicitlySelected() {
-												await self.deselectItems([item])
-											}
-											else {
-												await self.deselectPrefix(item)
-											}
-										}
-										catch {
-											self.error = ErrorMessage(error)
-										}
-									}
-								}
+								deselect: { self.prepareDeselection(item) }
 							)
 							.tag(item)
 						}
@@ -167,6 +153,17 @@ struct SelectiveFolderView: View {
 					}
 				)
 			}
+		}
+		.alert("Remove from this device?", isPresented: Binding.isNotNil($pendingDeselection), presenting: pendingDeselection)
+		{ paths in
+			Button("Remove from this device", role: .destructive) {
+				Task { await self.deselectItems(paths) }
+			}
+			Button("Cancel", role: .cancel) {}
+		} message: { paths in
+			Text(
+				"This will stop synchronizing \(paths.count) selected items and remove their local copies, including files inside selected subdirectories. Files with local changes or without another available copy will be kept. Copies on other devices will not be removed."
+			)
 		}
 		.navigationBarBackButtonHidden(isClearing)
 
@@ -369,17 +366,26 @@ struct SelectiveFolderView: View {
 		}
 	}
 
-	// Deselects all items contained here that are explicitly selected, and available on at least one other device
-	private func deselectPrefix(_ path: String) async {
-		do {
-			let prefix = path.withoutEndingSlash + "/"
-			let items = Set(self.selectedFilteredPaths.filter { $0.starts(with: prefix) })
-			try await self.deselect(paths: items, includingLastCopy: false)
-		}
-		catch {
-			self.reportDeselectionError(error)
-			// A batch can partially succeed before returning its combined error.
-			await self.update()
+	private func prepareDeselection(_ path: String) {
+		Task {
+			do {
+				let entry = try folder.getFileInformation(path)
+				let paths: [String]
+				if try entry.checkedIsExplicitlySelected() {
+					paths = [path]
+				}
+				else {
+					let prefix = path.withoutEndingSlash + "/"
+					paths = self.selectedFilteredPaths.filter { $0.starts(with: prefix) }
+				}
+				if !paths.isEmpty {
+					// Capture the affected paths so a refresh cannot change the batch while confirming.
+					self.pendingDeselection = paths
+				}
+			}
+			catch {
+				self.reportDeselectionError(error)
+			}
 		}
 	}
 

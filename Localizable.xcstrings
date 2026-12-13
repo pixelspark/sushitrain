@@ -43310,6 +43310,52 @@
         }
       }
     },
+    "This will stop synchronizing %lld selected items and remove their local copies, including files inside selected subdirectories. Files with local changes or without another available copy will be kept. Copies on other devices will not be removed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dies stoppt die Synchronisierung von %lld ausgewählten Elementen und entfernt deren lokale Kopien, einschließlich Dateien in ausgewählten Unterverzeichnissen. Dateien mit lokalen Änderungen oder ohne eine andere verfügbare Kopie werden beibehalten. Kopien auf anderen Geräten werden nicht entfernt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto detendrá la sincronización de %lld elementos seleccionados y eliminará sus copias locales, incluidos los archivos dentro de las subcarpetas seleccionadas. Los archivos con cambios locales o sin otra copia disponible se conservarán. Las copias en otros dispositivos no se eliminarán."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo interromperà la sincronizzazione di %lld elementi selezionati e rimuoverà le loro copie locali, inclusi i file all'interno delle sottodirectory selezionate. I file con modifiche locali o privi di un'altra copia disponibile verranno conservati. Le copie su altri dispositivi non verranno rimosse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これにより、選択された %lld 件のアイテムの同期が停止され、選択されたサブディレクトリ内のファイルを含むローカルコピーが削除されます。ローカルで変更されたファイルや他に利用可能なコピーがないファイルは保持されます。他のデバイス上のコピーは削除されません。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiermee stopt de synchronisatie van %lld geselecteerde items en worden hun lokale kopieën verwijderd, inclusief bestanden in geselecteerde submappen. Bestanden met lokale wijzigingen of zonder een andere beschikbare kopie worden bewaard. Kopieën op andere apparaten worden niet verwijderd."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це зупинить синхронізацію %lld вибраних елементів та видалить їх локальні копії, включаючи файли всередині вибраних підкаталогів. Файли з локальними змінами або без іншої доступної копії будуть збережені. Копії на інших пристроях не будуть видалені."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这将停止同步 %lld 个选定项目，并删除它们的本地副本，包括选定子目录内的文件。具有本地更改或没有其他可用副本的文件将被保留。其他设备上的副本不会被删除。"
+          }
+        }
+      }
+    },
     "This will stop synchronizing this file and remove its local copy. Another device appears to still have a copy of the file." : {
       "localizations" : {
         "de" : {

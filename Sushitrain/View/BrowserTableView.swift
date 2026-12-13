@@ -408,6 +408,21 @@ import QuickLook
 					}
 				}
 
+				if !s {
+					let itemCount = filesPerFolder.values.reduce(0) { $0 + $1.count }
+					guard itemCount > 0 else { return }
+					// The context menu has closed, so a SwiftUI alert on this toggle would disappear with it.
+					let confirmation = NSAlert()
+					confirmation.messageText = String(localized: "Remove from this device?")
+					confirmation.informativeText = String(
+						localized:
+							"This will stop synchronizing \(itemCount) selected items and remove their local copies, including files inside selected subdirectories. Files with local changes or without another available copy will be kept. Copies on other devices will not be removed."
+					)
+					confirmation.addButton(withTitle: String(localized: "Remove from this device")).hasDestructiveAction = true
+					confirmation.addButton(withTitle: String(localized: "Cancel"))
+					guard confirmation.runModal() == .alertFirstButtonReturn else { return }
+				}
+
 				// Batch select by folder
 				for (folderID, selection) in filesPerFolder {
 					if let folder = appState.client.folder(withID: folderID) {
