@@ -1201,7 +1201,7 @@ func localCopyMatchesGlobal(local fs.FileInfo, global protocol.FileInfo, modTime
 	return local.Size() == global.Size && protocol.ModTimeEqual(local.ModTime(), global.ModTime(), modTimeWindow)
 }
 
-// Reports whether the local copy of a regular file can be removed without losing data: the file on disk must be
+// Reports whether the local copy of a file or symlink can be removed without losing data: the file on disk must be
 // the current global version, and a connected peer must have that version in full. A local edit that has not been
 // scanned yet does not match the global version, and a scanned local edit is not available on any peer.
 func (fld *Folder) isLocalCopyRedundant(ffs fs.Filesystem, path string) (bool, error) {
@@ -1217,7 +1217,15 @@ func (fld *Folder) isLocalCopyRedundant(ffs fs.Filesystem, path string) (bool, e
 	if err != nil {
 		return false, err
 	}
-	if entry == nil || !localCopyMatchesGlobal(local, entry.info, cfg.ModTimeWindow()) {
+	matchesGlobal := entry != nil && localCopyMatchesGlobal(local, entry.info, cfg.ModTimeWindow())
+	if local.IsSymlink() && entry != nil && entry.info.IsSymlink() && !entry.info.IsDeleted() && !entry.info.IsInvalid() {
+		target, err := ffs.ReadSymlink(path)
+		if err != nil {
+			return false, err
+		}
+		matchesGlobal = target == string(entry.info.SymlinkTarget)
+	}
+	if !matchesGlobal {
 		slog.Info("refusing to delete file because the local copy is not the global version", "path", path)
 		return false, nil
 	}
@@ -1233,8 +1241,8 @@ func (fld *Folder) isLocalCopyRedundant(ffs fs.Filesystem, path string) (bool, e
 }
 
 // Returns the requested selection changes without the deselections of local files that cannot be removed safely.
-// Those files stay selected, so local changes keep synchronizing. Deselections of directories are kept; their
-// children are checked one by one when they are removed.
+// Those files stay selected, so local changes keep synchronizing. A directory is refused as a whole if any
+// descendant cannot be removed safely; checking only during deletion would leave retained children ignored.
 func withoutUnsafeDeselections(ffs fs.Filesystem, paths map[string]bool, isRedundant func(fs.Filesystem, string) (bool, error)) (map[string]bool, []error) {
 	allowed := make(map[string]bool, len(paths))
 	var refused []error
@@ -1245,14 +1253,35 @@ func withoutUnsafeDeselections(ffs fs.Filesystem, paths map[string]bool, isRedun
 				refused = append(refused, fmt.Errorf("not deselecting %q: %w", path, err))
 				continue
 			}
-			if err == nil && info.IsRegular() {
-				redundant, err := isRedundant(ffs, path)
+			if err == nil {
+				checkFile := func(filePath string) error {
+					redundant, err := isRedundant(ffs, filePath)
+					if err != nil {
+						return err
+					}
+					if !redundant {
+						return errLocalCopyNotRedundant
+					}
+					return nil
+				}
+				if info.IsDir() {
+					err = ffs.Walk(path, func(childPath string, childInfo fs.FileInfo, walkErr error) error {
+						if walkErr != nil {
+							return walkErr
+						}
+						if childInfo.IsDir() {
+							return nil
+						}
+						if err := checkFile(childPath); err != nil {
+							return fmt.Errorf("the subdirectory contains a file that cannot be safely removed (%q): %w", childPath, err)
+						}
+						return nil
+					})
+				} else if info.IsRegular() {
+					err = checkFile(path)
+				}
 				if err != nil {
 					refused = append(refused, fmt.Errorf("not deselecting %q: %w", path, err))
-					continue
-				}
-				if !redundant {
-					refused = append(refused, fmt.Errorf("not deselecting %q: %w", path, errLocalCopyNotRedundant))
 					continue
 				}
 			}
@@ -1437,7 +1466,13 @@ func (fld *Folder) setExplicitlySelected(paths map[string]bool) error {
 	if cfg == nil {
 		return errors.New("folder does not exist")
 	}
-	paths, refused := withoutUnsafeDeselections(cfg.Filesystem(), paths, fld.isLocalCopyRedundant)
+	paths, refused := withoutUnsafeDeselections(cfg.Filesystem(), paths, func(ffs fs.Filesystem, path string) (bool, error) {
+		// These files (e.g. .DS_Store) are also removed unconditionally by removeRedundantChildren.
+		if fld.client.isExtraneousIgnored(filepath.Base(path)) {
+			return true, nil
+		}
+		return fld.isLocalCopyRedundant(ffs, path)
+	})
 	if len(paths) == 0 {
 		return errors.Join(refused...)
 	}
