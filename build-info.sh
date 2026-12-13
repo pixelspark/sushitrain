@@ -7,6 +7,10 @@ commit=$(git -C "$SRCROOT" rev-parse --verify HEAD 2>/dev/null) || {
 	commit=""
 }
 
+if [ -n "$commit" ] && [ -n "$(git -C "$SRCROOT" status --porcelain --untracked-files=normal)" ]; then
+	commit="${commit}+"
+fi
+
 resources="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
 mkdir -p "$resources"
 cat > "$resources/BuildInfo.plist" <<EOF
