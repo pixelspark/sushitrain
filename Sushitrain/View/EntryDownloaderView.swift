@@ -166,8 +166,8 @@ struct EntryDownloaderView: View {
 			self.cancelAndDeleteFiles()
 			self.streamingAssertion = nil
 		}
-		.onChange(of: self.downloadOperation.downloadedFileURL) { _, nv in
-			if nv != nil {
+		.onChange(of: downloadOperation.downloadedFileURL != nil || downloadOperation.error != nil) { _, finished in
+			if finished {
 				self.streamingAssertion = nil
 			}
 		}
