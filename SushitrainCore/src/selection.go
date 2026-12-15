@@ -7,6 +7,7 @@ package sushitrain
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -64,15 +65,13 @@ func cleanSelectiveSelection(lines []string) ([]string, error) {
 	// Write new ignore lines for selection patterns
 	for _, line := range lines {
 		if isSelectionPattern(line) {
-			// Note: given an existing selection of "/a/some", a new line "/a/something" is *not* implicitly selected,
-			// but "/a/some/thing" is.
 			foundIndex := slices.IndexFunc(selectionPatterns, func(otherLine string) bool {
-				return otherLine != line && strings.HasPrefix(line, otherLine) && strings.Contains(line[len(otherLine):], "/")
+				return isParentSelectionLine(otherLine, line)
 			})
 
 			if foundIndex >= 0 {
-				// Some other line has this line as a prefix; skip it
-				slog.Warn("selection contains a path that is also selected by a parent; removing", "prefix", lines[foundIndex], "path", line)
+				// A parent of this line is also selected; skip it
+				slog.Warn("selection contains a path that is also selected by a parent; removing", "prefix", selectionPatterns[foundIndex], "path", line)
 				continue
 			}
 			result = append(result, line)
@@ -151,6 +150,12 @@ func (sel *selection) isSelectiveIgnore() bool {
 	}
 
 	return true
+}
+
+// Returns whether selection line `parent` selects a parent directory of the path selected by `child`.
+// Note: "!/a/some" is a parent of "!/a/some/thing", but not of "!/a/something" or "!/a/something/else".
+func isParentSelectionLine(parent string, child string) bool {
+	return strings.HasPrefix(child, parent+"/")
 }
 
 func isSelectionPattern(pattern string) bool {
@@ -256,7 +261,9 @@ func (sel *selection) setExplicitlySelected(paths map[string]bool) error {
 
 	newLines := sel.lines
 
-	for path, selectPath := range paths {
+	// Sort paths so that the result does not depend on map order. A parent sorts before its children.
+	for _, path := range slices.Sorted(maps.Keys(paths)) {
+		selectPath := paths[path]
 		line := ignoreLineForSelectingPath(path)
 		slog.Info("Edit ignore line", "selected", selectPath, "line", line)
 
@@ -278,28 +285,32 @@ func (sel *selection) setExplicitlySelected(paths map[string]bool) error {
 		}
 
 		// Is this entry currently selected implicitly? (i.e. due to a parent path being selected)
-		// Note: given an existing selection of "/a/some", a new line "/a/something" is *not* implicitly selected,
-		// but "/a/some/thing" is.
 		currentlySelectedImplicitly := slices.ContainsFunc(newLines, func(existingLine string) bool {
-			return existingLine != line && strings.HasPrefix(line, existingLine) && strings.Contains(line[len(existingLine):], "/")
+			return isParentSelectionLine(existingLine, line)
 		})
 
 		if currentlySelectedImplicitly {
+			if selectPath {
+				// The parent selection already includes this path
+				continue
+			}
 			return fmt.Errorf("cannot change selection: the path '%s' is already implicitly selected", path)
 		}
 
-		// Is this entry a prefix of another explicitly selected entry? Then refuse changes
-		prefixLine := line + "/"
-		childrenSelectedImplicitly := slices.ContainsFunc(newLines, func(existingLine string) bool {
-			return existingLine != prefixLine && strings.HasPrefix(existingLine, prefixLine)
-		})
+		isChildLine := func(existingLine string) bool {
+			return isParentSelectionLine(line, existingLine)
+		}
 
-		if childrenSelectedImplicitly {
-			matches := Filter(newLines, func(existingLine string) bool {
-				return existingLine != line && strings.HasPrefix(existingLine, line)
-			})
-			slog.Info("selecting", "path", path, "line", line, "matchesExisting", matches)
-
+		if selectPath {
+			// Selecting a directory replaces the selections inside it, so that they cannot linger after it is deselected
+			childLines := Filter(newLines, isChildLine)
+			if len(childLines) > 0 {
+				slog.Info("selecting directory, removing selections inside it", "path", path, "removedLines", childLines)
+				newLines = Filter(newLines, func(existingLine string) bool {
+					return !isChildLine(existingLine)
+				})
+			}
+		} else if slices.ContainsFunc(newLines, isChildLine) {
 			return fmt.Errorf("cannot change selection: an item in the subdirectory '%s' is already selected", path)
 		}
 
