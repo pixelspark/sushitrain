@@ -1006,25 +1006,17 @@ func (fld *Folder) RemoveSuperfluousSelectionEntries() error {
 
 	// Enumerate selection entries, find out if we need them
 	selection.filterSelectedPaths(func(path string) bool {
-		// Find entry
-		entry, err := fld.GetFileInformation(path)
-		if err != nil || entry == nil {
-			slog.Info("entry not found", "path", path, "cause", err)
-			return false
-		}
-
-		// If this entry exists on disk, don't change anything
-		nativeFilename := osutil.NativeFilename(path)
-		_, err = ffs.Stat(nativeFilename)
-		if err == nil {
-			slog.Info("entry exists, keeping", "nativeFileName", nativeFilename)
+		superfluous, err := isSelectionSuperfluous(ffs, path, func(path string) (protocol.FileInfo, bool, error) {
+			return fld.client.app.Internals.GlobalFileInfo(fld.FolderID, path)
+		})
+		if err != nil {
+			slog.Warn("cannot determine whether selection is superfluous, keeping it", "path", path, "cause", err)
 			return true
 		}
-
-		// Only keep files that we can find a global entry for, and never delete if we still have a local entry
-		keep := (err == nil && entry != nil && !entry.IsDeleted()) || (entry != nil && entry.IsLocallyPresent())
-		slog.Info("keep selected", "path", path, "keep", keep, "error", err, "isDeleted", entry != nil && entry.IsDeleted(), "isLocallyPresent", entry != nil && entry.IsLocallyPresent())
-		return keep
+		if superfluous {
+			slog.Info("removing selection of item deleted on other devices", "path", path)
+		}
+		return !superfluous
 	})
 
 	// Save new ignores (this triggers a reload of ignores and eventually a scan)
@@ -1034,6 +1026,25 @@ func (fld *Folder) RemoveSuperfluousSelectionEntries() error {
 	}
 
 	return nil
+}
+
+// Returns whether the selection of `path` can be removed: only when the item was deleted on other devices and has no
+// local copy. A selected item that has not been downloaded yet is kept, and so is a path that is missing from the
+// global index, because the index from peers may not have arrived yet (for example right after adding the folder).
+func isSelectionSuperfluous(ffs fs.Filesystem, path string, globalFileInfo func(string) (protocol.FileInfo, bool, error)) (bool, error) {
+	_, err := ffs.Lstat(osutil.NativeFilename(path))
+	if err == nil {
+		return false, nil
+	}
+	if !fs.IsNotExist(err) {
+		return false, err
+	}
+
+	info, ok, err := globalFileInfo(path)
+	if err != nil {
+		return false, err
+	}
+	return ok && info.IsDeleted(), nil
 }
 
 // Remove empty, ignored directories that exist locally in selective folders

@@ -9,7 +9,56 @@ import (
 
 	"github.com/syncthing/syncthing/lib/fs"
 	"github.com/syncthing/syncthing/lib/ignore"
+	"github.com/syncthing/syncthing/lib/protocol"
 )
+
+func TestIsSelectionSuperfluous(t *testing.T) {
+	root := t.TempDir()
+	ffs := fs.NewFilesystem(fs.FilesystemTypeBasic, root)
+	if err := os.WriteFile(filepath.Join(root, "present"), []byte("contents"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing-target", filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+
+	lookupErr := errors.New("index unavailable")
+	global := map[string]protocol.FileInfo{
+		"present":      {Name: "present", Deleted: true},
+		"link":         {Name: "link", Deleted: true},
+		"pending":      {Name: "pending"},
+		"deleted":      {Name: "deleted", Deleted: true},
+		"deleted/file": {Name: "deleted/file", Deleted: true},
+	}
+	globalFileInfo := func(path string) (protocol.FileInfo, bool, error) {
+		if path == "lookup-error" {
+			return protocol.FileInfo{}, false, lookupErr
+		}
+		info, ok := global[path]
+		return info, ok, nil
+	}
+
+	cases := []struct {
+		path        string
+		superfluous bool
+		err         error
+	}{
+		{"present", false, nil},     // local copy exists, even though deleted elsewhere
+		{"link", false, nil},        // a symlink is present even when its target is missing
+		{"pending", false, nil},     // selected, not downloaded yet
+		{"unknown", false, nil},     // not in the global index (yet)
+		{"deleted", true, nil},      // deleted on other devices and gone locally
+		{"deleted/file", true, nil}, // same, inside a directory
+		{"lookup-error", false, lookupErr},
+	}
+
+	for _, tc := range cases {
+		superfluous, err := isSelectionSuperfluous(ffs, tc.path, globalFileInfo)
+		if superfluous != tc.superfluous || !errors.Is(err, tc.err) {
+			t.Errorf("%s: got superfluous=%t err=%v, expected superfluous=%t err=%v", tc.path, superfluous, err, tc.superfluous, tc.err)
+		}
+	}
+}
 
 func TestCleanSelectionKeepsLastCopies(t *testing.T) {
 	for _, keepLastCopy := range []bool{true, false} {
