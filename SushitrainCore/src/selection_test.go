@@ -100,3 +100,71 @@ func TestChanges(t *testing.T) {
 		t.Errorf("file is not selective ignore after change 4 but it should be")
 	}
 }
+
+func TestNestedSelectionWithSharedPrefixIsKept(t *testing.T) {
+	// "!/a/some" is not a parent of "!/a/something/x"
+	lines := []string{"!/a/some", "!/a/something/x", "*"}
+	sel := newSelection(lines)
+	if !slices.Equal(sel.lines, lines) {
+		t.Errorf("mismatch: %s %s", sel.lines, lines)
+	}
+
+	sel = newSelection([]string{"!/a/some", "*"})
+	err := sel.setExplicitlySelected(map[string]bool{"a/something/x": true})
+	if err != nil {
+		t.Fatalf("selecting a path with a shared prefix failed: %s", err)
+	}
+	expected := []string{"!/a/some", "!/a/something/x", "*"}
+	if !slices.Equal(sel.lines, expected) {
+		t.Errorf("mismatch: %s %s", sel.lines, expected)
+	}
+}
+
+func TestSelectingDirectoryReplacesSelectionsInside(t *testing.T) {
+	sel := newSelection([]string{"(?d).DS_Store", "!/p/a/f1", "!/p/a/f2", "!/p/b", "!/pq", "!/q", "*"})
+	err := sel.setExplicitlySelected(map[string]bool{"p": true})
+	if err != nil {
+		t.Fatalf("selecting a directory with selections inside failed: %s", err)
+	}
+	expected := []string{"(?d).DS_Store", "!/pq", "!/q", "!/p", "*"}
+	if !slices.Equal(sel.lines, expected) {
+		t.Errorf("mismatch after select: %s %s", sel.lines, expected)
+	}
+
+	// Deselecting the directory leaves no selections inside it behind
+	err = sel.setExplicitlySelected(map[string]bool{"p": false})
+	if err != nil {
+		t.Fatalf("deselecting the directory failed: %s", err)
+	}
+	expected = []string{"(?d).DS_Store", "!/pq", "!/q", "*"}
+	if !slices.Equal(sel.lines, expected) {
+		t.Errorf("mismatch after deselect: %s %s", sel.lines, expected)
+	}
+}
+
+func TestSelectingImplicitlySelectedPathChangesNothing(t *testing.T) {
+	lines := []string{"!/p", "*"}
+	sel := newSelection(lines)
+	err := sel.setExplicitlySelected(map[string]bool{"p/a/f1": true})
+	if err != nil {
+		t.Fatalf("selecting an implicitly selected path failed: %s", err)
+	}
+	if !slices.Equal(sel.lines, lines) {
+		t.Errorf("mismatch: %s %s", sel.lines, lines)
+	}
+}
+
+func TestSelectingDirectoryAndItsChildrenTogether(t *testing.T) {
+	// Map iteration order is random, so repeat to catch order-dependent results
+	for range 50 {
+		sel := newSelection([]string{"!/p/a/f1", "*"})
+		err := sel.setExplicitlySelected(map[string]bool{"p/a/f2": true, "p": true, "p/b": true})
+		if err != nil {
+			t.Fatalf("selecting a directory together with its children failed: %s", err)
+		}
+		expected := []string{"!/p", "*"}
+		if !slices.Equal(sel.lines, expected) {
+			t.Fatalf("mismatch: %s %s", sel.lines, expected)
+		}
+	}
+}
