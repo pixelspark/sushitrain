@@ -92,8 +92,8 @@ struct IdenticonView: View {
 }
 
 struct DeviceIDView: View {
-	@Environment(AppState.self) private var appState
 	let device: SushitrainPeer
+	var displayMode: Binding<DeviceDisplayMode>? = nil
 	@State private var qrCodeShown = false
 	@State private var localAddressesShown = false
 
@@ -105,26 +105,33 @@ struct DeviceIDView: View {
 
 	var body: some View {
 		let deviceID = device.deviceID()
-		let groups = deviceID.split(separator: "-")
 		HStack(spacing: 20.0) {
 			IdenticonView(deviceID: deviceID).frame(maxWidth: 40)
-			// Break only after a hyphen, keeping as many whole groups per line as fit.
-			ViewThatFits(in: .horizontal) {
-				Text(deviceID)
-				Text(formattedID(groups, perLine: 4))
-				Text(formattedID(groups, perLine: 3))
-				Text(formattedID(groups, perLine: 2))
-				Text(formattedID(groups, perLine: 1))
+			switch displayMode?.wrappedValue ?? .fullID {
+			case .fullID:
+				let groups = deviceID.split(separator: "-")
+				// Break only after a hyphen, keeping as many whole groups per line as fit.
+				ViewThatFits(in: .horizontal) {
+					Text(deviceID)
+					Text(formattedID(groups, perLine: 4))
+					Text(formattedID(groups, perLine: 3))
+					Text(formattedID(groups, perLine: 2))
+					Text(formattedID(groups, perLine: 1))
+				}
+				.monospaced()
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityLabel(Text(deviceID))
+			case .shortID:
+				Text(device.shortDeviceID()).monospaced()
+			case .name:
+				Text(device.displayName)
 			}
-			.fixedSize(horizontal: false, vertical: true)
-			.accessibilityLabel(Text(deviceID))
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.contentShape(Rectangle())
 		.onTapGesture {
 			self.qrCodeShown = true
 		}
-		.monospaced()
 		.contextMenu {
 			Button(action: {
 				writeTextToPasteboard(device.deviceID())
@@ -146,6 +153,14 @@ struct DeviceIDView: View {
 				}) {
 					Text("Show addresses")
 				}
+			}
+
+			if let displayMode {
+				Picker("Show", selection: displayMode) {
+					Text("Full device ID").tag(DeviceDisplayMode.fullID)
+					Text("Short device ID").tag(DeviceDisplayMode.shortID)
+					Text("Device name").tag(DeviceDisplayMode.name)
+				}.pickerStyle(.inline)
 			}
 		}
 		.sheet(

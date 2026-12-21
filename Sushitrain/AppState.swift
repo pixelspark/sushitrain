@@ -32,6 +32,12 @@ enum DeviceMetric: String {
 	case crypto = "crypto"
 }
 
+enum DeviceDisplayMode: String {
+	case fullID
+	case shortID
+	case name
+}
+
 #if os(macOS)
 	enum MenuFolderAction: String, Hashable, Equatable {
 		// Do not show folder shortcuts in menu
@@ -96,6 +102,7 @@ class SushitrainDelegate: NSObject {
 	@AppStorage("lingeringEnabled") var lingeringEnabled: Bool = true
 	@AppStorage("foldersViewMetric") var viewMetric: FolderMetric = .none
 	@AppStorage("devicesViewMetric") var devicesViewMetric: DeviceMetric = .none
+	@AppStorage("startViewDeviceDisplay") var startViewDeviceDisplay: DeviceDisplayMode = .fullID
 	@AppStorage("previewVideos") var previewVideos: Bool = false
 	@AppStorage("tapFileToPreview") var tapFileToPreview: Bool = false
 	@AppStorage("cacheThumbnailsToDisk") var cacheThumbnailsToDisk: Bool = true

@@ -412,8 +412,13 @@ struct StartView: View {
 				NetworkStatusView(userSettings: userSettings)
 			}
 
-			Section(header: Text("This device's identifier")) {
-				DeviceIDView(device: self.appState.client.peer(withID: self.appState.localDeviceID)!)
+			Section {
+				DeviceIDView(
+					device: appState.client.peer(withID: appState.localDeviceID)!,
+					displayMode: userSettings.$startViewDeviceDisplay
+				)
+			} header: {
+				userSettings.startViewDeviceDisplay == .name ? Text("This device") : Text("This device's identifier")
 			}
 
 			// Disk space warning
