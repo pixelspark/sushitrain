@@ -97,11 +97,30 @@ struct DeviceIDView: View {
 	@State private var qrCodeShown = false
 	@State private var localAddressesShown = false
 
+	private func formattedID(_ groups: [Substring], perLine: Int) -> String {
+		stride(from: 0, to: groups.count, by: perLine).map { start in
+			groups[start...].prefix(perLine).joined(separator: "-")
+		}.joined(separator: "-\n")
+	}
+
 	var body: some View {
+		let deviceID = device.deviceID()
+		let groups = deviceID.split(separator: "-")
 		HStack(spacing: 20.0) {
-			IdenticonView(deviceID: device.deviceID()).frame(maxWidth: 40)
-			Text(device.deviceID())
+			IdenticonView(deviceID: deviceID).frame(maxWidth: 40)
+			// Break only after a hyphen, keeping as many whole groups per line as fit.
+			ViewThatFits(in: .horizontal) {
+				Text(deviceID)
+				Text(formattedID(groups, perLine: 4))
+				Text(formattedID(groups, perLine: 3))
+				Text(formattedID(groups, perLine: 2))
+				Text(formattedID(groups, perLine: 1))
+			}
+			.fixedSize(horizontal: false, vertical: true)
+			.accessibilityLabel(Text(deviceID))
 		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.contentShape(Rectangle())
 		.onTapGesture {
 			self.qrCodeShown = true
 		}
