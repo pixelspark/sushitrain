@@ -58,6 +58,10 @@ Note that XCode will, by default, invoke the aforementioned Makefile for the Go 
 development it may be easier to build the framework by hand to be able to easily see any compiler output (a subsequent make
 invocation from XCode should be rather quick if nothing changed since the manual invocation).
 
+For unsigned release archives, run `make` from the repository root. This creates
+`Build/synctrain-macos.xcarchive` and `Build/synctrain-ios.xcarchive`. Use `make mac` or `make ios` to build one platform.
+`make cleanup` removes `Build/DerivedData` and keeps the archives. Regular Xcode builds use Xcode's default locations.
+
 ## Debugging
 
 ### Logging
