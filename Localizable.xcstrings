@@ -40124,48 +40124,48 @@
         }
       }
     },
-    "The folder ID must be the same on each device for this folder, and cannot be changed later. You can customize the display name of the folder after creation." : {
+    "The folder ID must be the same on each device for this folder, and cannot be changed later." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Ordner-ID muss auf jedem Gerät für diesen Ordner gleich sein und kann später nicht geändert werden. Sie können den Anzeigenamen des Ordners nach der Erstellung anpassen."
+            "value" : "Die Ordner-ID muss auf jedem Gerät für diesen Ordner gleich sein und kann später nicht geändert werden."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El ID de la carpeta debe ser el mismo en cada dispositivo para su carpeta, y no se puede cambiar más tarde. Puedes personalizar el nombre de visualización de la carpeta después de la creación."
+            "value" : "El ID de la carpeta debe ser el mismo en cada dispositivo para su carpeta, y no se puede cambiar más tarde."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'ID della cartella deve essere lo stesso su ciascun dispositivo per questa cartella e non può essere modificato in seguito. Puoi personalizzare il nome visualizzato della cartella dopo la creazione."
+            "value" : "L'ID della cartella deve essere lo stesso su ciascun dispositivo per questa cartella e non può essere modificato in seguito."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォルダーIDは各デバイスで同じである必要があり、後から変更できません。作成後にフォルダーの表示名をカスタマイズできます。"
+            "value" : "フォルダーIDは各デバイスで同じである必要があり、後から変更できません。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De map-ID moet op elk apparaat hetzelfde zijn voor deze map en kan later niet meer gewijzigd worden. Je kunt de weergavenaam van de map aanpassen na aanmaak."
+            "value" : "De map-ID moet op elk apparaat hetzelfde zijn voor deze map en kan later niet meer gewijzigd worden."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ідентифікатор папки має бути однаковим на кожному пристрої для цієї папки і не може бути змінений пізніше. Ви можете налаштовувати відображуване ім'я папки після створення."
+            "value" : "Ідентифікатор папки має бути однаковим на кожному пристрої для цієї папки і не може бути змінений пізніше."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件夹 ID 在每个设备上必须相同，并且以后无法更改。创建后可以自定义文件夹的显示名称。"
+            "value" : "文件夹 ID 在每个设备上必须相同，并且以后无法更改。"
           }
         }
       }

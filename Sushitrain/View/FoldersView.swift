@@ -168,7 +168,7 @@ struct FoldersList: View {
 
 	@Environment(AppState.self) private var appState
 
-	@State private var discoveredFolders: [AddFolder] = []
+	@State private var discoveredFolders: [SushitrainPendingFolder] = []
 	@State private var foldersByGroup: [String: [SushitrainFolder]] = [:]
 	@State private var showSettingsFor: SushitrainFolder? = nil
 
@@ -237,24 +237,35 @@ struct FoldersList: View {
 
 	@ViewBuilder private func pendingFoldersView() -> some View {
 		if let onAdd = self.onAdd, !discoveredFolders.isEmpty {
+			let rows = ForEach(discoveredFolders, id: \.folderID) { folder in
+				Button {
+					onAdd(AddFolder(pendingFolder: folder))
+				} label: {
+					Label {
+						if folder.label.isEmpty || folder.label == folder.folderID {
+							Text(folder.folderID)
+						}
+						else {
+							VStack(alignment: .leading) {
+								Text(folder.label)
+								Text(folder.folderID).font(.caption).foregroundStyle(.secondary)
+							}
+						}
+					} icon: {
+						Image(systemName: "plus")
+					}
+				}
+			}
+
 			// For some reason, isExpanded is accepted on iOS but doesn't do anything in regular lists, other than
 			// randomly hide contents...
 			#if os(macOS)
 				Section("Discovered folders", isExpanded: $discoveredFoldersExpanded) {
-					ForEach(discoveredFolders, id: \.folderID) { addFolder in
-						Button(addFolder.folderID, systemImage: "plus") {
-							onAdd(addFolder)
-						}
-						.buttonStyle(.link)
-					}
+					rows.buttonStyle(.link)
 				}
 			#else
 				Section("Discovered folders") {
-					ForEach(discoveredFolders, id: \.folderID) { addFolder in
-						Button(addFolder.folderID, systemImage: "plus") {
-							onAdd(addFolder)
-						}
-					}
+					rows
 				}
 			#endif
 		}
@@ -272,16 +283,15 @@ struct FoldersList: View {
 			self.foldersByGroup[String(localized: "Folders")] = self.foldersByGroup.removeValue(forKey: "")
 		}
 
-		let addedFolders = Set(folders.map({ f in f.folderID }))
-		let pendingFolderIds = ((try? self.appState.client.pendingFolderIDs())?.asArray() ?? []).filter({
-			folderID in
-			!addedFolders.contains(folderID)
-		}).sorted()
-
-		self.discoveredFolders = pendingFolderIds.map { folderID in
-			let pendingDevices = try? self.appState.client.devicesPendingFolder(folderID).asArray()
-			return AddFolder(folderID: folderID, sharedWithDevices: pendingDevices ?? [])
+		guard let pending = try? self.appState.client.pendingFolders() else {
+			self.discoveredFolders = []
+			return
 		}
+		let addedFolders = Set(folders.map(\.folderID))
+		self.discoveredFolders = (pending.folderIDs()?.asArray() ?? [])
+			.filter { !addedFolders.contains($0) }
+			.sorted()
+			.compactMap { pending.folder(withID: $0) }
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -944,7 +945,7 @@ func (clt *Client) AddPeer(deviceID string) error {
 	})
 }
 
-func (clt *Client) AddSpecialFolder(folderID string, fsType string, folderPath string, folderType string) error {
+func (clt *Client) AddSpecialFolder(folderID string, label string, fsType string, folderPath string, folderType string) error {
 	if clt.app == nil || clt.app.Internals == nil {
 		return ErrStillLoading
 	}
@@ -957,7 +958,7 @@ func (clt *Client) AddSpecialFolder(folderID string, fsType string, folderPath s
 	folderConfig.FilesystemType = config.FilesystemType(fsType)
 	folderConfig.Type = ft
 	folderConfig.Path = folderPath
-	folderConfig.Label = folderID
+	folderConfig.Label = cmp.Or(label, folderID)
 	folderConfig.Paused = false
 
 	// Add to configuration
@@ -972,7 +973,7 @@ func (clt *Client) AddSpecialFolder(folderID string, fsType string, folderPath s
 }
 
 // Leave path empty to add folder at default location
-func (clt *Client) AddFolder(folderID string, folderPath string, createAsOnDemand bool, createAsReceiveEncrypted bool) error {
+func (clt *Client) AddFolder(folderID string, label string, folderPath string, createAsOnDemand bool, createAsReceiveEncrypted bool) error {
 	if clt.app == nil || clt.app.Internals == nil {
 		return ErrStillLoading
 	}
@@ -984,7 +985,7 @@ func (clt *Client) AddFolder(folderID string, folderPath string, createAsOnDeman
 
 	folderConfig := clt.config.DefaultFolder()
 	folderConfig.ID = folderID
-	folderConfig.Label = folderID
+	folderConfig.Label = cmp.Or(label, folderID)
 	if len(folderPath) == 0 {
 		folderConfig.Path = path.Join(clt.filesPath, folderID)
 	} else {
@@ -1449,54 +1450,78 @@ func (clt *Client) IsPendingFolderOfferedReceiveEncrypted(folderID string) (isOf
 	return anyOfferReceiveEncrypted && anyOffers, nil
 }
 
-func (clt *Client) pendingFolders() (map[string][]string, error) {
+type PendingFolder struct {
+	FolderID string
+	Label    string
+	Devices  *ListOfStrings
+}
+
+type PendingFolders struct {
+	byID map[string]*PendingFolder
+}
+
+func (p *PendingFolders) FolderIDs() *ListOfStrings {
+	return List(KeysOf(p.byID))
+}
+
+func (p *PendingFolders) FolderWithID(id string) *PendingFolder {
+	return p.byID[id]
+}
+
+func (p *PendingFolders) addOffer(folderID, deviceID, label string) {
+	folder := p.byID[folderID]
+	if folder == nil {
+		folder = &PendingFolder{FolderID: folderID, Devices: NewListOfStrings()}
+		p.byID[folderID] = folder
+	}
+	folder.Devices.Append(deviceID)
+	if folder.Label == "" && strings.TrimSpace(label) != "" {
+		folder.Label = label
+	}
+}
+
+func (clt *Client) PendingFolders() (*PendingFolders, error) {
 	if clt.app == nil || clt.app.Internals == nil {
 		return nil, ErrStillLoading
 	}
 
+	offers, err := clt.app.Internals.PendingFolders(protocol.EmptyDeviceID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Use configured device order so the first non-empty label is stable across refreshes.
 	peers := clt.config.DeviceList()
-	fids := map[string][]string{}
-	for _, peer := range peers {
-		peerFids, err := clt.app.Internals.PendingFolders(peer.DeviceID)
-		if err != nil {
-			return nil, err
-		}
-		for peerFid := range peerFids {
-			existing := fids[peerFid]
-			existing = append(existing, peer.DeviceID.String())
-			fids[peerFid] = existing
+	pending := &PendingFolders{byID: make(map[string]*PendingFolder)}
+	for folderID, folder := range offers {
+		for _, peer := range peers {
+			if offer, ok := folder.OfferedBy[peer.DeviceID]; ok {
+				pending.addOffer(folderID, peer.DeviceID.String(), offer.Label)
+			}
 		}
 	}
 
-	return fids, nil
+	return pending, nil
 }
 
 func (clt *Client) PendingFolderIDs() (*ListOfStrings, error) {
-	if clt.app == nil || clt.app.Internals == nil {
-		return nil, ErrStillLoading
-	}
-
-	pfs, err := clt.pendingFolders()
+	pfs, err := clt.PendingFolders()
 	if err != nil {
 		return nil, err
 	}
-	return List(KeysOf(pfs)), nil
+	return pfs.FolderIDs(), nil
 }
 
 func (clt *Client) DevicesPendingFolder(folderID string) (*ListOfStrings, error) {
-	if clt.app == nil || clt.app.Internals == nil {
-		return nil, ErrStillLoading
-	}
-
-	pfs, err := clt.pendingFolders()
+	pfs, err := clt.PendingFolders()
 	if err != nil {
 		return nil, err
 	}
 
-	if devs, ok := pfs[folderID]; ok {
-		return List(devs), nil
+	if folder := pfs.FolderWithID(folderID); folder != nil {
+		return folder.Devices, nil
 	}
-	return List([]string{}), nil
+	return NewListOfStrings(), nil
 }
 
 func (clt *Client) SetReconnectIntervalS(secs int) error {

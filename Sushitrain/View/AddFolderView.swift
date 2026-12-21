@@ -8,11 +8,13 @@ import SushitrainCore
 
 @Observable class AddFolder: Identifiable {
 	var folderID: String
+	var displayName: String
 	var sharedWithDevices: [String]
 
-	init(folderID: String = "", sharedWithDevices: [String] = []) {
-		self.folderID = folderID
-		self.sharedWithDevices = sharedWithDevices
+	init(pendingFolder: SushitrainPendingFolder? = nil) {
+		self.folderID = pendingFolder?.folderID ?? ""
+		self.displayName = pendingFolder?.label ?? ""
+		self.sharedWithDevices = pendingFolder?.devices?.asArray() ?? []
 	}
 }
 
@@ -207,20 +209,24 @@ struct AddFolderView: View {
 
 	@ViewBuilder private func folderIDSection() -> some View {
 		Section {
-			TextField("", text: $adding.folderID, prompt: Text("XXXX-XXXX"))
-				.focused($idFieldFocus)
-				.disabled(self.folderIDReadOnly)
-				#if os(iOS)
-					.textInputAutocapitalization(.never)
-					.autocorrectionDisabled()
-					.keyboardType(.asciiCapable)
-				#endif
-		} header: {
-			Text("Folder ID")
+			LabeledContent("Folder ID") {
+				TextField("", text: $adding.folderID, prompt: Text("XXXX-XXXX"))
+					.multilineTextAlignment(.trailing)
+					.focused($idFieldFocus)
+					.disabled(self.folderIDReadOnly)
+					#if os(iOS)
+						.textInputAutocapitalization(.never)
+						.autocorrectionDisabled()
+						.keyboardType(.asciiCapable)
+					#endif
+			}
+
+			LabeledContent("Display name") {
+				TextField("", text: $adding.displayName, prompt: Text(adding.folderID))
+					.multilineTextAlignment(.trailing)
+			}
 		} footer: {
-			Text(
-				"The folder ID must be the same on each device for this folder, and cannot be changed later. You can customize the display name of the folder after creation."
-			)
+			Text("The folder ID must be the same on each device for this folder, and cannot be changed later.")
 		}
 	}
 
@@ -320,7 +326,12 @@ struct AddFolderView: View {
 			if self.isPhotoFolder {
 				let path = String(data: try JSONEncoder().encode(self.photoFolderConfig), encoding: .utf8)!
 				try appState.client.addSpecialFolder(
-					self.adding.folderID, fsType: photoFSType, folderPath: path, folderType: "sendonly")
+					self.adding.folderID,
+					label: self.adding.displayName,
+					fsType: photoFSType,
+					folderPath: path,
+					folderType: "sendonly"
+				)
 			}
 			else {
 				if let fp = self.folderPath {
@@ -333,22 +344,15 @@ struct AddFolderView: View {
 					}
 
 					try BookmarkManager.shared.saveBookmark(folderID: self.adding.folderID, url: fp)
+				}
 
-					try appState.client.addFolder(
-						self.adding.folderID,
-						folderPath: fp.path(percentEncoded: false),
-						createAsOnDemand: self.isSelective && !isReceiveEncryptedFolder,
-						createAsReceiveEncrypted: isReceiveEncryptedFolder
-					)
-				}
-				else {
-					try appState.client.addFolder(
-						self.adding.folderID,
-						folderPath: "",
-						createAsOnDemand: self.isSelective && !isReceiveEncryptedFolder,
-						createAsReceiveEncrypted: isReceiveEncryptedFolder
-					)
-				}
+				try appState.client.addFolder(
+					self.adding.folderID,
+					label: self.adding.displayName,
+					folderPath: self.folderPath?.path(percentEncoded: false) ?? "",
+					createAsOnDemand: self.isSelective && !isReceiveEncryptedFolder,
+					createAsReceiveEncrypted: isReceiveEncryptedFolder
+				)
 			}
 
 			// Refresh folder lists even if subsequent setup fails after the folder was created.
