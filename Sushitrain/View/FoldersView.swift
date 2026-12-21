@@ -111,9 +111,10 @@ private struct FoldersSection: View {
 	@State private var isExpanded: Bool = true
 
 	var body: some View {
-		Section(isExpanded: $isExpanded) {
-			ForEach(folders, id: \.self.folderID) { (folder: SushitrainFolder) in
-				if !userSettings.hideHiddenFolders || folder.isHidden != true {
+		let visibleFolders = userSettings.hideHiddenFolders ? folders.filter { $0.isHidden != true } : folders
+		if !visibleFolders.isEmpty {
+			Section(isExpanded: $isExpanded) {
+				ForEach(visibleFolders, id: \.self.folderID) { (folder: SushitrainFolder) in
 					NavigationLink(value: Route.folder(folderID: folder.folderID, prefix: nil)) {
 						if folder.isPaused() {
 							Label(folder.displayName, systemImage: folder.systemImage)
@@ -153,9 +154,9 @@ private struct FoldersSection: View {
 						#endif
 					}
 				}
+			} header: {
+				Text(groupName)
 			}
-		} header: {
-			Text(groupName)
 		}
 	}
 }
