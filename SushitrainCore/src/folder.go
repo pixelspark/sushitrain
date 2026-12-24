@@ -1005,18 +1005,17 @@ func (fld *Folder) RemoveSuperfluousSelectionEntries() error {
 	ffs := fc.Filesystem()
 
 	// Enumerate selection entries, find out if we need them
+	superfluous := fld.superfluousSelections(ffs, selection.selectedPaths())
+	superfluous, err = fld.withoutPendingDeletions(superfluous)
+	if err != nil {
+		return err
+	}
 	selection.filterSelectedPaths(func(path string) bool {
-		superfluous, err := isSelectionSuperfluous(ffs, path, func(path string) (protocol.FileInfo, bool, error) {
-			return fld.client.app.Internals.GlobalFileInfo(fld.FolderID, path)
-		})
-		if err != nil {
-			slog.Warn("cannot determine whether selection is superfluous, keeping it", "path", path, "cause", err)
-			return true
+		if slices.Contains(superfluous, path) {
+			slog.Info("removing selection of deleted item", "path", path)
+			return false
 		}
-		if superfluous {
-			slog.Info("removing selection of item deleted on other devices", "path", path)
-		}
-		return !superfluous
+		return true
 	})
 
 	// Save new ignores (this triggers a reload of ignores and eventually a scan)
@@ -1026,6 +1025,78 @@ func (fld *Folder) RemoveSuperfluousSelectionEntries() error {
 	}
 
 	return nil
+}
+
+// Returns those of the selected `paths` for which isSelectionSuperfluous holds. When in doubt, a path is left out.
+func (fld *Folder) superfluousSelections(ffs fs.Filesystem, paths []string) []string {
+	return Filter(paths, func(path string) bool {
+		superfluous, err := isSelectionSuperfluous(ffs, path, func(path string) (protocol.FileInfo, bool, error) {
+			return fld.client.app.Internals.GlobalFileInfo(fld.FolderID, path)
+		})
+		if err != nil {
+			slog.Warn("cannot determine whether selection is superfluous, keeping it", "path", path, "cause", err)
+			return false
+		}
+		return superfluous
+	})
+}
+
+// Returns `paths` without the items whose deletion still has to reach another device. Deselecting an item makes
+// Syncthing ignore it, and it then no longer announces the deletion as valid: a device that did not receive the deletion
+// yet would keep its copy, which could then even become the global version again.
+func (fld *Folder) withoutPendingDeletions(paths []string) ([]string, error) {
+	devIDs, err := fld.sharedWith()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, devID := range devIDs {
+		if devID == fld.client.deviceID() {
+			continue
+		}
+
+		// Listing the needed files is expensive when a device needs many, so first check if it needs any deletions
+		if len(paths) == 0 {
+			break
+		}
+		need, err := fld.client.app.Internals.NeedSize(fld.FolderID, devID)
+		if err != nil {
+			return nil, err
+		}
+		if need.Deleted == 0 {
+			continue
+		}
+
+		// Do not use pages here: when the device is syncing in the meantime, items move between pages and could be missed
+		needed, err := fld.client.app.Internals.RemoteNeedFolderFiles(fld.FolderID, devID, 1, 0)
+		if err != nil {
+			return nil, err
+		}
+		paths = withoutNeededItems(paths, Map(needed, func(fi protocol.FileInfo) string {
+			return fi.FileName()
+		}))
+	}
+	return paths, nil
+}
+
+// Returns the `paths` that are not in `needed` and are not a parent directory of an item in `needed`.
+func withoutNeededItems(paths []string, needed []string) []string {
+	// The database returns names in the native Unicode form, which can differ from the one in the ignore file
+	neededOrParent := make(map[string]struct{})
+	for _, name := range needed {
+		name = filepath.ToSlash(osutil.NormalizedFilename(name))
+		for ; name != "." && name != "/"; name = path.Dir(name) {
+			if _, ok := neededOrParent[name]; ok {
+				break // Parents were added before
+			}
+			neededOrParent[name] = struct{}{}
+		}
+	}
+
+	return Filter(paths, func(path string) bool {
+		_, ok := neededOrParent[filepath.ToSlash(osutil.NormalizedFilename(path))]
+		return !ok
+	})
 }
 
 // Returns whether the selection of `path` can be removed: only when the item was deleted on other devices and has no
