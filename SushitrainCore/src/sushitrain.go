@@ -66,6 +66,7 @@ type Client struct {
 	Measurements             *Measurements
 	logHandler               *logHandler
 	appLock                  *flock.Flock
+	selectionLocks           sync.Map // folderID => *sync.Mutex, see selectionLock
 }
 
 type Change struct {
@@ -300,6 +301,12 @@ func (clt *Client) handleEvent(evt events.Event) {
 		previousState, _ := data["from"].(string)
 		folderTransferring := (state == model.FolderSyncing.String() || state == model.FolderSyncWaiting.String() || state == model.FolderSyncPreparing.String())
 
+		// Items deleted on other devices are now gone here too, so their selection can be removed. This also needs to happen
+		// when the app ignores events (i.e. in the background), and should not hold up the event loop.
+		if isPullFinished(previousState, state) {
+			go clt.cleanSelectionAfterPull(folder)
+		}
+
 		clt.mutex.Lock()
 		clt.foldersDownloading[folder] = folderTransferring
 		if !clt.IgnoreEvents && clt.Delegate != nil {
@@ -432,6 +439,45 @@ func (clt *Client) handleEvent(evt events.Event) {
 	default:
 		slog.Debug("event", "type", evt.Type.String(), "event", evt)
 	}
+}
+
+// Returns whether a folder state change means that a pull ended. Note that sync-waiting is followed by idle before the actual
+// pull starts, and that a pull that only deletes items goes from sync-preparing to idle without ever being in syncing.
+func isPullFinished(from string, to string) bool {
+	return to == model.FolderIdle.String() &&
+		(from == model.FolderSyncPreparing.String() || from == model.FolderSyncing.String())
+}
+
+func (clt *Client) cleanSelectionAfterPull(folderID string) {
+	if clt.ctx.Err() != nil {
+		return // Folders also become idle when we are shutting down
+	}
+
+	fld := clt.FolderWithID(folderID)
+	if fld == nil {
+		return // Folders also become idle when they are removed
+	}
+
+	selective, err := fld.IsSelective()
+	if err != nil {
+		slog.Warn("cannot determine whether to clean up the selection", "folder", folderID, "cause", err)
+		return
+	}
+	if !selective {
+		return
+	}
+
+	if err := fld.removeSuperfluousSelectionEntries(); err != nil {
+		slog.Warn("could not clean up the selection", "folder", folderID, "cause", err)
+	}
+}
+
+// Returns the lock that must be held while reading, editing and writing the ignore file of a folder. It is not part of
+// Folder, because there can be multiple instances for the same folder. Locks are never removed, so that a folder that is
+// removed and added again cannot end up with two.
+func (clt *Client) selectionLock(folderID string) *sync.Mutex {
+	lock, _ := clt.selectionLocks.LoadOrStore(folderID, &sync.Mutex{})
+	return lock.(*sync.Mutex)
 }
 
 func (clt *Client) startEventListener() {
