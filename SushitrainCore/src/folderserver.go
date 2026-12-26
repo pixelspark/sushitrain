@@ -183,8 +183,6 @@ func (srv *FolderServer) Listen() error {
 }
 
 func (srv *FolderServer) handle(w http.ResponseWriter, r *http.Request) {
-	slog.Info("folder server serve", "folderID", srv.folderID, "subdirectory", srv.subdirectory, "method", r.Method, "path", r.URL.Path)
-
 	if r.Method != "GET" && r.Method != "HEAD" {
 		http.Error(w, "invalid method", http.StatusBadRequest)
 		return
@@ -254,28 +252,7 @@ func (srv *FolderServer) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Set MIME type
-	ext := filepath.Ext(path)
-	mime := MIMETypeForExtension(ext)
-	if mime == "" {
-		mime = "application/octet-stream"
-	}
-	w.Header().Add("Content-type", mime)
-
-	// Obtain global file info
-	m := srv.client.app.Internals
-	info, ok, err := m.GlobalFileInfo(srv.folderID, pathInFolder)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !ok {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-
-	// Actually send the file
-	serveEntry(w, r, srv.folderID, stEntry, info, srv.client.app.Internals, srv.client.Measurements, nil, srv.client.ctx)
+	stEntry.reader(r.Context()).serveHTTP(w, r, nil)
 }
 
 func (srv *FolderServer) port() int {

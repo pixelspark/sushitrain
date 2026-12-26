@@ -40,7 +40,6 @@ class StreamingManager {
 	private func start() {
 		self.lock.withLock {
 			self.count += 1
-			Log.info("Started streaming, now \(self.count) streams active")
 			if self.count == 1 {
 				// Signal the start of (first) streaming activity
 				self.changePublisher.send(true)
@@ -51,7 +50,6 @@ class StreamingManager {
 	private func stop() {
 		self.lock.withLock {
 			self.count -= 1
-			Log.info("Ended streaming, now \(self.count) streams active")
 			if self.count == 0 {
 				// Signal the end of the (last) streaming activity
 				self.changePublisher.send(false)

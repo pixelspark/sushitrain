@@ -6,7 +6,6 @@
 package sushitrain
 
 import (
-	"context"
 	"errors"
 	"io"
 	"os"
@@ -21,7 +20,7 @@ import (
 
 type isoArchive struct {
 	entry  *Entry
-	puller *miniPuller
+	source io.ReaderAt
 	mutex  sync.Mutex
 	files  []*isoArchiveFile
 }
@@ -40,14 +39,6 @@ var _ Archive = &isoArchive{}
 var _ ArchiveFile = &isoArchiveFile{}
 var _ ArchiveFile = &isoArchiveDirectory{}
 
-func NewISOArchive(entry *Entry, puller *miniPuller) *isoArchive {
-	return &isoArchive{
-		entry:  entry,
-		puller: puller,
-		mutex:  sync.Mutex{},
-	}
-}
-
 func (ef *isoArchiveFile) name() string {
 	name := strings.TrimPrefix(ef.fileInfo.Name(), "/")
 	if ef.fileInfo.IsDir() && !strings.HasSuffix(name, "/") {
@@ -56,8 +47,8 @@ func (ef *isoArchiveFile) name() string {
 	return name
 }
 
-func (ea *isoArchive) reader(ctx context.Context) io.ReadSeeker {
-	return newEntryReadSeeker(ea.entry.info, ea.puller, ea.entry, ctx, nil)
+func (ea *isoArchive) reader() io.ReadSeeker {
+	return io.NewSectionReader(ea.source, 0, ea.entry.Size())
 }
 
 // Enumerate all files in this ISO archive
@@ -68,9 +59,7 @@ func (ea *isoArchive) allFiles() ([]*isoArchiveFile, error) {
 	if ea.files == nil {
 		files := make([]*isoArchiveFile, 0)
 
-		ctx := context.Background()
-		ers := ea.reader(ctx)
-		isoReader, err := iso9660.NewReader(ers)
+		isoReader, err := iso9660.NewReader(ea.reader())
 		if err != nil {
 			slog.Warn("ISO archive newReader failed", "cause", err)
 			return nil, err
@@ -315,9 +304,7 @@ func (ea *isoArchiveFile) reader() (io.Reader, error) {
 		return nil, errors.New("file is empty or a directory")
 	}
 
-	ctx := context.Background()
-	ers := ea.archive.reader(ctx)
-	isoReader, err := iso9660.NewReader(ers)
+	isoReader, err := iso9660.NewReader(ea.archive.reader())
 	if err != nil {
 		return nil, err
 	}

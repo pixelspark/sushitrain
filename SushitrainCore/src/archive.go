@@ -8,7 +8,6 @@ package sushitrain
 import (
 	"io"
 	"slices"
-	"sync"
 )
 
 type ArchiveFile interface {
@@ -48,19 +47,12 @@ func (e *Entry) IsArchive() bool {
 }
 
 func (e *Entry) Archive() Archive {
-	puller := newMiniPuller(e.Folder.client.Measurements, e.Folder.client.app.Internals)
-
-	mimeType := e.MIMEType()
-	if slices.Contains(zipArchiveMIMETypes, mimeType) {
-		return &zipArchive{
-			entry:  e,
-			puller: puller,
-			mutex:  sync.Mutex{},
-			files:  nil,
-		}
-	} else if slices.Contains(isoArchiveMIMETypes, mimeType) {
-		return NewISOArchive(e, puller)
-	} else {
+	switch mime := e.MIMEType(); {
+	case slices.Contains(zipArchiveMIMETypes, mime):
+		return &zipArchive{entry: e}
+	case slices.Contains(isoArchiveMIMETypes, mime):
+		return &isoArchive{entry: e, source: e.reader(e.Folder.client.ctx)}
+	default:
 		return nil
 	}
 }

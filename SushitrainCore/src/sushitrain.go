@@ -54,7 +54,7 @@ type Client struct {
 	filesPath                  string
 	IgnoreEvents               bool
 	IsUsingCustomConfiguration bool
-	Server                     *StreamingServer
+	streaming                  streamingServer
 
 	connectedDeviceAddresses map[string]string
 	downloadProgress         map[string]map[string]*model.PullerProgress // folderID, path => progress
@@ -97,6 +97,7 @@ type ClientDelegate interface {
 	OnListenAddressesChanged(addresses *ListOfStrings)
 	OnChange(change *Change)
 	OnMeasurementsUpdated()
+	OnStreamChunk(bytesSent int64)
 }
 
 var (
@@ -194,7 +195,6 @@ func NewClient(configPath string, filesPath string, saveLog bool) *Client {
 		ctx:                        ctx,
 		app:                        nil,
 		evLogger:                   evLogger,
-		Server:                     nil,
 		foldersDownloading:         make(map[string]bool, 0),
 		connectedDeviceAddresses:   make(map[string]string, 0),
 		IsUsingCustomConfiguration: isUsingCustomConfiguration,
@@ -582,13 +582,12 @@ func (clt *Client) HasMigratedLegacyDatabase() bool {
 	return true
 }
 
-// This method loads and migrates the Syncthing database. It also starts the streaming web
-// server. This method can take a while to complete and should only ever be called once.
+// Load migrates the Syncthing database and should only be called once.
 func (clt *Client) Load(resetDeltaIdxs bool) error {
 	clt.mutex.Lock()
 	defer clt.mutex.Unlock()
 
-	if clt.app != nil || clt.Server != nil {
+	if clt.app != nil {
 		return errors.New("client already started")
 	}
 
@@ -673,13 +672,9 @@ func (clt *Client) Start() error {
 
 	clt.Measurements = NewMeasurements(clt)
 
-	// Set up streaming server
-	server, err := NewServer(clt.app, clt.Measurements, clt.ctx)
-	if err != nil {
+	if err := clt.RestartStreamingServer(); err != nil {
 		return err
 	}
-	server.client = clt
-	clt.Server = server
 
 	// Subscribe to events
 	go clt.startEventListener()

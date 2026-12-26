@@ -178,38 +178,6 @@ func (entry *Entry) MaterializeSubdirectory() error {
 	return nil
 }
 
-func (entry *Entry) FetchLocal(start int64, length int64) ([]byte, error) {
-	fc := entry.Folder.folderConfiguration()
-	if fc == nil {
-		return nil, errors.New("invalid folder")
-	}
-
-	ffs := fc.Filesystem()
-	_, err := ffs.Stat(entry.info.FileName())
-	if err == nil {
-		file, err := ffs.Open(entry.info.FileName())
-		if err != nil {
-			return nil, err
-		}
-		defer file.Close()
-
-		var read int64
-		buffer := make([]byte, length)
-		for {
-			n, err := file.ReadAt(buffer[read:], start+int64(read))
-			read += int64(n)
-			if err != nil {
-				return buffer, err
-			}
-			if read == length {
-				return buffer, nil
-			}
-		}
-	} else {
-		return nil, errors.New("file not available")
-	}
-}
-
 func (entry *Entry) IsLocallyPresent() bool {
 	fc := entry.Folder.folderConfiguration()
 	if fc == nil {
@@ -413,7 +381,6 @@ type progressWriter struct {
 
 func (pw *progressWriter) Write(buf []byte) (n int, err error) {
 	if pw.delegate.IsCancelled() {
-		slog.Info("download delegate was cancelled; cancel context")
 		return 0, context.Canceled
 	}
 
@@ -537,16 +504,12 @@ var _ DownloadDelegate = &subDownloadDelegate{}
 
 /** Download this file to the specific location (should be outside the synced folder!) **/
 func (entry *Entry) downloadFile(toPath string, delegate DownloadDelegate) {
-	context := context.WithoutCancel(context.Background())
-	m := entry.Folder.client.app.Internals
-	folderID := entry.Folder.FolderID
-	info, ok, err := m.GlobalFileInfo(folderID, entry.info.FileName())
+	latest, err := entry.Folder.GetFileInformation(entry.Path())
 	if err != nil {
 		delegate.OnError(err.Error())
 		return
 	}
-
-	if !ok {
+	if latest == nil {
 		delegate.OnError("file not found")
 		return
 	}
@@ -565,29 +528,18 @@ func (entry *Entry) downloadFile(toPath string, delegate DownloadDelegate) {
 	}()
 
 	delegate.OnProgress(0.0)
-	mp := newMiniPuller(entry.Folder.client.Measurements, m)
 	pw := progressWriter{
 		out:      outFile,
 		delegate: delegate,
-		total:    int(info.Size),
-		written:  0,
+		total:    int(latest.Size()),
 	}
 
-	err = mp.downloadInto(context, &pw, folderID, info)
+	err = latest.reader(entry.Folder.client.ctx).writeTo(&pw)
 	if err != nil {
 		delegate.OnError(err.Error())
 		return
 	}
 	delegate.OnFinished(toPath)
-}
-
-func (entry *Entry) OnDemandURL() string {
-	server := entry.Folder.client.Server
-	if server == nil {
-		return ""
-	}
-
-	return server.urlFor(entry.Folder.FolderID, entry.info.FileName())
 }
 
 func (entry *Entry) Extension() string {

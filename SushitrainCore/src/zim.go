@@ -31,8 +31,7 @@ func NewZIMServer(client *Client, folderID, path string) *FolderServer {
 // ZIMThumbnail reads the embedded illustration without downloading the archive.
 // A nil result means the archive does not contain a supported illustration.
 func (e *Entry) ZIMThumbnail() ([]byte, error) {
-	puller := newMiniPuller(e.Folder.client.Measurements, e.Folder.client.app.Internals)
-	a, err := zim.NewReader(&zimEntryReader{e, puller, e.Folder.client.ctx}, e.Size())
+	a, err := zim.NewReader(e.reader(e.Folder.client.ctx), e.Size())
 	if err != nil {
 		return nil, err
 	}
@@ -74,28 +73,8 @@ func (srv *FolderServer) zimHandler(ctx context.Context) http.Handler {
 		if entry == nil || entry.IsDeleted() || entry.IsDirectory() || entry.IsSymlink() {
 			return nil, zim.ErrNotFound
 		}
-		puller := newMiniPuller(srv.client.Measurements, srv.client.app.Internals)
-		return zim.NewReader(&zimEntryReader{entry, puller, ctx}, entry.Size())
+		return zim.NewReader(entry.reader(ctx), entry.Size())
 	}, slog.Default().With("folderID", srv.folderID, "archive", srv.subdirectory))
-}
-
-// Each read gets its own seek position; the existing puller shares cached blocks.
-type zimEntryReader struct {
-	entry  *Entry
-	puller *miniPuller
-	ctx    context.Context
-}
-
-func (r *zimEntryReader) ReadAt(p []byte, off int64) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	if off < 0 {
-		return 0, errors.New("negative ZIM offset")
-	}
-	reader := newEntryReadSeeker(r.entry.info, r.puller, r.entry, r.ctx, nil)
-	reader.offset = off
-	return io.ReadFull(reader, p)
 }
 
 func newZIMHandler(open func() (*zim.Archive, error), logger *slog.Logger) http.Handler {

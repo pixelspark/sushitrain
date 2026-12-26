@@ -624,8 +624,7 @@ struct SyncState: Equatable {
 			"Apply settings: image cache enabled \(ImageCache.shared.diskCacheEnabled) dir: \(ImageCache.shared.customPersistentCache.debugDescription)"
 		)
 
-		self.client.server?.maxMbitsPerSecondsStreaming = Int64(self.userSettings.streamingLimitMbitsPerSec)
-		Log.info("Apply settings: streaming limit=\(self.userSettings.streamingLimitMbitsPerSec) mbits/s")
+		self.client.setStreamingLimit(Int64(self.userSettings.streamingLimitMbitsPerSec))
 
 		do {
 			if self.userSettings.ignoreExtraneousDefaultFiles {
@@ -873,9 +872,8 @@ struct SyncState: Equatable {
 
 	private nonisolated func rebindServer() async {
 		let client = self.client
-		Log.info("(Re-)activate streaming server")
 		do {
-			try client.server?.listen()
+			try client.restartStreamingServer()
 		}
 		catch let error {
 			Log.warn("Error activating streaming server: " + error.localizedDescription)
@@ -909,7 +907,6 @@ struct SyncState: Equatable {
 
 	@MainActor func updateFolderSuspension(isStreaming: Bool) {
 		guard self.hasLoadedClient else { return }
-		Log.info("Updating folder suspension; streaming=\(isStreaming)")
 		do {
 			try self.client.setAllFoldersSuspended(isStreaming && self.userSettings.prioritizeStreaming)
 		}
@@ -1259,12 +1256,8 @@ extension SushitrainDelegate: SushitrainClientDelegateProtocol {
 			appState.changePublisher.send()
 		}
 	}
-}
 
-extension SushitrainDelegate: SushitrainStreamingServerDelegateProtocol {
-	func onStreamChunk(_ folder: String?, path: String?, bytesSent: Int64, bytesTotal: Int64) {
-		guard bytesSent > 0 else { return }
-
+	func onStreamChunk(_ bytesSent: Int64) {
 		streamingBytes.send(bytesSent)
 	}
 }

@@ -7,7 +7,6 @@ package sushitrain
 
 import (
 	"archive/zip"
-	"context"
 	"errors"
 	"io"
 	"os"
@@ -30,10 +29,9 @@ type zipArchiveDirectory struct {
 }
 
 type zipArchive struct {
-	entry  *Entry
-	puller *miniPuller
-	mutex  sync.Mutex
-	files  []*zip.File
+	entry *Entry
+	mutex sync.Mutex
+	files []*zip.File
 }
 
 var _ Archive = &zipArchive{}
@@ -122,7 +120,7 @@ func (ea *zipArchive) allFiles() ([]*zip.File, error) {
 	defer ea.mutex.Unlock()
 
 	if ea.files == nil {
-		reader, err := zip.NewReader(ea, ea.entry.Size())
+		reader, err := zip.NewReader(ea.entry.reader(ea.entry.Folder.client.ctx), ea.entry.Size())
 		if err != nil {
 			return nil, err
 		}
@@ -130,18 +128,6 @@ func (ea *zipArchive) allFiles() ([]*zip.File, error) {
 	}
 
 	return ea.files, nil
-}
-
-// ReadAt implements io.ReaderAt.
-func (ea *zipArchive) ReadAt(p []byte, off int64) (n int, err error) {
-	if buffer, err := ea.entry.FetchLocal(off, int64(len(p))); err == nil {
-		// We have this file completely locally
-		copy(p, buffer)
-		return len(buffer), nil
-	}
-
-	xn, err := ea.puller.downloadRange(context.Background(), ea.entry.Folder.client.app.Internals, ea.entry.Folder.FolderID, ea.entry.info, p, off)
-	return int(xn), err
 }
 
 func (ea *zipArchiveFile) FileName() string {

@@ -204,8 +204,13 @@ synchronisation is enabled. File downloads use the same mechanism as regular 'pu
 
 To enable streaming playback of media files, Sushitrain runs an HTTP server on localhost on a random port. When a user selects
 a video file for streaming, it will point the media player to a special URL (`/file?folder=X&path=Y&signature=Z`) that supports
-HTTP range requests. Range requests will cause only the blocks necessary to fulfill the request to be fetched from the Syncthing
-remote peer.
+HTTP range requests. The Go framework shares block downloads and a 32 MiB cache across requests and archive reads.
+It adjusts parallel transfers per file and peer based on throughput and latency, prioritizing blocks near the
+playhead. Each range can read ahead up to 24 blocks or 4 MiB (at least one block).
+
+Remote playback buffers up to five seconds before starting. During buffering, click the circular indicator in
+the viewer toolbar to see the buffered time, **Play Now**, or **Download First**. The download is a temporary
+copy that is removed when you leave the preview. Local files start immediately.
 
 ### Custom configurations
 

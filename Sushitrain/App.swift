@@ -106,10 +106,6 @@ struct SushitrainApp: App {
 		// Check if we need to show onboarding
 		Task {
 			await appState.start()
-
-			// We can only set the streaming server delegate here, because client.server is nil until
-			// afer client.start()
-			client.server?.delegate = delegate
 		}
 
 		#if os(macOS)

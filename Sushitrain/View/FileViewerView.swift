@@ -9,7 +9,7 @@ import QuickLook
 import AVKit
 
 struct FileViewerView: View {
-	@Environment(AppState.self) private var appState
+	@State private var activePlayback: MediaPlayback?
 
 	@State var file: SushitrainEntry? = nil
 	let siblings: [SushitrainEntry]?
@@ -43,10 +43,12 @@ struct FileViewerView: View {
 					ScrollView(.horizontal, showsIndicators: false) {
 						LazyHStack(spacing: 1.0) {
 							ForEach(self.scrollableFiles) { sibling in
-								FileViewerContentView(file: sibling, isShown: $isShown, playFile: .constant(sibling == self.file))
-									.frame(width: reader.size.width, height: reader.size.height)
-									.tag(sibling)
-									.id(sibling)
+								FileViewerContentView(
+									file: sibling, isShown: $isShown, playFile: sibling == self.file, activePlayback: $activePlayback
+								)
+								.frame(width: reader.size.width, height: reader.size.height)
+								.tag(sibling)
+								.id(sibling)
 							}
 						}
 						.scrollTargetLayout()
@@ -82,7 +84,7 @@ struct FileViewerView: View {
 		var body: some View {
 			NavigationStack {
 				if let file = file {
-					FileViewerContentView(file: file, isShown: $isShown, playFile: .constant(true))
+					FileViewerContentView(file: file, isShown: $isShown, playFile: true, activePlayback: $activePlayback)
 						.navigationTitle(file.fileName())
 						.toolbar {
 							self.toolbarContent(file: file)
@@ -156,6 +158,16 @@ struct FileViewerView: View {
 				}
 			}
 		#endif
+
+		if let playback = activePlayback, playback.waiting, playback.playbackError == nil {
+			#if os(macOS)
+				ToolbarItem(placement: .automatic) {
+					BufferingButton(playback: playback).buttonStyle(.borderless)
+				}
+			#else
+				ToolbarItem(placement: .topBarTrailing) { BufferingButton(playback: playback) }
+			#endif
+		}
 	}
 }
 
@@ -163,7 +175,9 @@ private struct FileViewerContentView: View {
 	@Environment(AppState.self) private var appState
 	var file: SushitrainEntry
 	@Binding var isShown: Bool
-	@Binding var playFile: Bool
+	let playFile: Bool
+	@Binding var activePlayback: MediaPlayback?
+
 	@State private var error: (any Error)? = nil
 	@State private var loading: Bool = true
 	@State private var streamingAssertion: StreamingManager.StreamingAssertion? = nil
@@ -196,7 +210,8 @@ private struct FileViewerContentView: View {
 			}
 			else {
 				if file.isVideo || file.isAudio {
-					FileMediaPlayer(file: file, visible: $isShown)
+					FileMediaPlayer(file: file, visible: $isShown, activePlayback: $activePlayback)
+						.id(file)
 				}
 				else if file.isWebPreviewable {
 					ZStack {
@@ -209,6 +224,7 @@ private struct FileViewerContentView: View {
 							.ignoresSafeArea()
 							.opacity(loading ? 0.0 : 1.0)
 						#endif
+
 						if loading {
 							ThumbnailView(
 								file: file, showFileName: false, showErrorMessages: false, scaleToFill: false, generateOnDemand: false
@@ -231,7 +247,6 @@ private struct FileViewerContentView: View {
 			self.error = nil
 			self.loading = true
 			let isLocallyPresent = nv.isLocallyPresent()
-			Log.info("File viewer is changing streaming assertion: \(!isLocallyPresent)")
 			self.streamingAssertion = isLocallyPresent ? nil : self.appState.streamingManager.startStreaming()
 		}
 		.onDisappear {
@@ -241,36 +256,144 @@ private struct FileViewerContentView: View {
 	}
 
 	private var url: URL {
-		return file.localNativeFileURL ?? URL(string: self.file.onDemandURL())!
+		return file.localNativeFileURL ?? URL(string: file.onDemandURL())!
+	}
+}
+
+private struct BufferingButton: View {
+	let playback: MediaPlayback
+	@State private var showDetails = false
+
+	private var status: Text {
+		playback.downloadFirst
+			? Text("Downloading…") : Text("Buffered \(playback.bufferedSeconds, specifier: "%.1f") seconds")
+	}
+
+	var body: some View {
+		Button {
+			showDetails.toggle()
+		} label: {
+			Group {
+				if playback.downloadFirst {
+					ProgressView().controlSize(.small)
+				}
+				else {
+					ZStack {
+						Circle().stroke(.secondary.opacity(0.3), lineWidth: 3)
+						Circle().trim(from: 0, to: playback.progress)
+							.stroke(.tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+							.rotationEffect(.degrees(-90))
+					}
+				}
+			}
+			.frame(width: 18, height: 18)
+			.padding(3)
+			.contentShape(Rectangle())
+		}
+		.accessibilityLabel(status)
+		.popover(isPresented: $showDetails) {
+			VStack(spacing: 12) {
+				if playback.downloadFirst {
+					ProgressView { status }
+					Button("Back to streaming") { playback.downloadFirst = false }
+				}
+				else {
+					ProgressView(value: playback.progress) { status.monospacedDigit() }
+						.progressViewStyle(.linear)
+					HStack {
+						Button("Play now") { playback.playNow() }
+							.disabled(!playback.canStart)
+						Button("Download first") { playback.downloadFirst = true }
+					}
+				}
+			}
+			.buttonStyle(.bordered)
+			.padding()
+			.frame(idealWidth: 280)
+			.presentationCompactAdaptation(.popover)
+		}
 	}
 }
 
 private struct FileMediaPlayer: View {
-	@Environment(AppState.self) private var appState
-	var file: SushitrainEntry
+	let file: SushitrainEntry
 	@Binding var visible: Bool
+	@Binding var activePlayback: MediaPlayback?
+	@State private var playback = MediaPlayback()
 
-	@State private var player: AVPlayer?
+	var body: some View {
+		ZStack {
+			if let error = playback.playbackError {
+				VStack {
+					Text(error)
+					if playback.downloadFirst {
+						Button("Back to streaming") { playback.downloadFirst = false }
+					}
+					else if file.localNativeFileURL == nil {
+						Button("Download first") { playback.downloadFirst = true }
+					}
+				}
+				.padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+			}
+			else if let player = playback.player {
+				#if os(macOS)
+					MacMediaPlayerView(player: player, showsFullScreenToggleButton: file.isVideo)
+				#else
+					IOSMediaPlayerView(player: player)
+				#endif
+			}
+			else {
+				Color.black.onTapGesture {
+					if !playback.waiting { visible = false }
+				}
+			}
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.background(.black)
+		.task(id: playback.downloadFirst) {
+			guard !Task.isCancelled else { return }
+			activePlayback = playback
+			await playback.startPlayer(file: file) { visible = false }
+		}
+		.onDisappear {
+			if activePlayback === playback { activePlayback = nil }
+			playback.stopPlayer()
+		}
+	}
+}
+
+@MainActor @Observable private final class MediaPlayback {
+	private(set) var player: AVPlayer?
+	private(set) var waiting = false
+	private(set) var bufferedSeconds: Double = 0
+	private(set) var canStart = false
+	private(set) var playbackError: String?
+	var downloadFirst = false
+
+	private var temporaryFile: URL?
+	private var preparingPlayback = false
+	private static let forwardBuffer: Double = 5
+	private var bufferTarget = MediaPlayback.forwardBuffer
+
 	#if os(iOS)
-		@State private var session = AVAudioSession.sharedInstance()
+		private let session = AVAudioSession.sharedInstance()
 	#endif
+
+	var progress: Double { min(bufferedSeconds / bufferTarget, 1) }
+
+	func playNow() {
+		guard let player, canStart, preparingPlayback || player.timeControlStatus == .waitingToPlayAtSpecifiedRate else {
+			return
+		}
+		preparingPlayback = false
+		player.playImmediately(atRate: 1)
+	}
 
 	private func activateSession() {
 		#if os(iOS)
-			do {
-				try session.setCategory(.playback, mode: .default, options: [])
-			}
-			catch _ {}
-
-			do {
-				try session.setActive(true, options: .notifyOthersOnDeactivation)
-			}
-			catch _ {}
-
-			do {
-				try session.overrideOutputAudioPort(.speaker)
-			}
-			catch _ {}
+			try? session.setCategory(.playback, mode: .default)
+			try? session.setActive(true, options: .notifyOthersOnDeactivation)
+			try? session.overrideOutputAudioPort(.speaker)
 		#endif
 	}
 
@@ -285,71 +408,161 @@ private struct FileMediaPlayer: View {
 		#endif
 	}
 
-	var body: some View {
-		ZStack {
-			if let player = self.player {
-				#if os(macOS)
-					MacMediaPlayerView(player: player, showsFullScreenToggleButton: file.isVideo)
-				#else
-					IOSMediaPlayerView(player: player)
-				#endif
-			}
-			else {
-				Rectangle()
-					.scaledToFill()
-					.foregroundStyle(.black)
-					.onTapGesture {
-						visible = false
-					}
-			}
-		}
-		.background(.black)
-		.onAppear {
-			Task {
-				await startPlayer()
-			}
-		}
-		.onDisappear {
-			stopPlayer()
-		}
-		.onChange(of: file) {
-			Task {
-				await startPlayer()
-			}
-		}
-	}
-
-	private func stopPlayer() {
+	func stopPlayer() {
 		if let player = self.player {
 			player.pause()
+			player.replaceCurrentItem(with: nil)
 			self.player = nil
 			self.deactivateSession()
 		}
+		if let temporaryFile {
+			try? FileManager.default.removeItem(at: temporaryFile)
+			self.temporaryFile = nil
+		}
 	}
 
-	private func startPlayer() async {
-		self.stopPlayer()
+	// Use the same signed localhost URL and shared peer limits as the player.
+	private func download(_ remote: URL, file: SushitrainEntry) async throws -> URL {
+		let (location, response) = try await URLSession.shared.download(from: remote)
+		try Task.checkCancellation()
+
+		guard (response as? HTTPURLResponse)?.statusCode == 200,
+			try location.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init) == file.size()
+		else {
+			throw URLError(.badServerResponse)
+		}
+
+		let url = FileManager.default.temporaryDirectory
+			.appendingPathComponent(UUID().uuidString)
+			.appendingPathExtension((file.fileName() as NSString).pathExtension)
+		try FileManager.default.moveItem(at: location, to: url)
+		temporaryFile = url
+		return url
+	}
+
+	func startPlayer(file: SushitrainEntry, onUnplayable: () -> Void) async {
+		stopPlayer()
+		playbackError = nil
+		bufferedSeconds = 0
+		bufferTarget = Self.forwardBuffer
+		preparingPlayback = false
+		canStart = false
+
 		do {
-			let url = file.localNativeFileURL ?? URL(string: self.file.onDemandURL())!
+			guard var url = file.localNativeFileURL ?? URL(string: file.onDemandURL()) else { throw URLError(.badURL) }
+			waiting = !url.isFileURL
+			if downloadFirst && !url.isFileURL {
+				url = try await download(url, file: file)
+			}
+
+			guard !Task.isCancelled else { return }
+			if !url.isFileURL {
+				_ = file.updatePlayback(-1, bufferedMs: 0, durationMs: 0)
+			}
+
 			let avAsset = AVURLAsset(url: url)
 
-			if try await avAsset.load(.isPlayable) {
-				let player = AVPlayer(playerItem: AVPlayerItem(asset: avAsset))
-				// TODO: External playback requires us to use http://devicename.local:xxx/file/.. URLs rather than http://localhost.
-				// Resolve using Bonjour perhaps?
-				player.allowsExternalPlayback = false
-				player.audiovisualBackgroundPlaybackPolicy = .automatic
-				player.preventsDisplaySleepDuringVideoPlayback = !file.isAudio
-				activateSession()
-				player.playImmediately(atRate: 1.0)
-				self.player = player
+			let playable = try await withTaskCancellationHandler {
+				try await avAsset.load(.isPlayable)
+			} onCancel: {
+				avAsset.cancelLoading()
+			}
+
+			guard !Task.isCancelled else { return }
+			guard playable else { return onUnplayable() }
+
+			let item = AVPlayerItem(asset: avAsset)
+			if !url.isFileURL {
+				item.preferredForwardBufferDuration = Self.forwardBuffer
+			}
+
+			let player = AVPlayer(playerItem: item)
+			// External players cannot reach the signed localhost URL.
+			player.allowsExternalPlayback = false
+			player.audiovisualBackgroundPlaybackPolicy = .automatic
+			player.preventsDisplaySleepDuringVideoPlayback = !file.isAudio
+
+			activateSession()
+			self.player = player
+
+			if url.isFileURL {
+				waiting = false
+				player.playImmediately(atRate: 1)
 			}
 			else {
-				self.visible = false
+				player.automaticallyWaitsToMinimizeStalling = true
+				preparingPlayback = true
+				await monitorPlayback(player, item: item, file: file)
 			}
 		}
 		catch {
+			guard !Task.isCancelled else { return }
 			Log.warn("Error starting player: \(error.localizedDescription)")
+			playbackError = error.localizedDescription
+		}
+	}
+
+	private func monitorPlayback(_ player: AVPlayer, item: AVPlayerItem, file: SushitrainEntry) async {
+		let start = ContinuousClock.now
+		var lastGrowth = start
+
+		// Sample wall time, since a playback time observer stops firing during stalls.
+		while !Task.isCancelled && self.player === player {
+			if item.status == .failed {
+				playbackError = item.error?.localizedDescription ?? String(localized: "Playback failed")
+				return
+			}
+
+			let now = ContinuousClock.now
+			let position = player.currentTime()
+			let status = player.timeControlStatus
+
+			// Once playback is requested, never override a subsequent user pause.
+			if status != .paused { preparingPlayback = false }
+
+			waiting = preparingPlayback || status == .waitingToPlayAtSpecifiedRate
+			// A seek can leave several disjoint ranges. Only count data reachable
+			// from the playhead without crossing a gap.
+			var end = position
+			let ranges = item.loadedTimeRanges.map(\.timeRangeValue).sorted { $0.start < $1.start }
+			for range in ranges {
+				if range.start > end { break }
+				end = max(end, range.end)
+			}
+
+			let buffered = end - position
+			let seconds = buffered.isNumeric ? max(0, buffered.seconds) : 0
+			let positionMs = position.isNumeric ? position.convertScale(1000, method: .default).value : -1
+			let durationMs = item.duration.isNumeric ? item.duration.convertScale(1000, method: .default).value : -1
+			let bufferedMs = Int64(seconds * 1000)
+			var targetMs = Int64(Self.forwardBuffer * 1000)
+
+			if positionMs >= 0 && (waiting || status == .playing) {
+				targetMs = file.updatePlayback(positionMs, bufferedMs: bufferedMs, durationMs: durationMs)
+			}
+
+			if waiting {
+				if seconds > bufferedSeconds { lastGrowth = now }
+				bufferedSeconds = seconds
+				bufferTarget = preparingPlayback ? Double(targetMs) / 1000 : Self.forwardBuffer
+				canStart = item.status == .readyToPlay && seconds > 0
+			}
+
+			let ready = preparingPlayback && canStart && bufferedMs >= targetMs
+
+			// Some assets stop loading while paused. Hand buffering back to AVPlayer
+			// if progress stops, and bound the extra startup wait on slow links.
+			let fallback = preparingPlayback && (now - lastGrowth >= .seconds(2) || now - start >= .seconds(8))
+
+			if ready {
+				playNow()
+			}
+			else if fallback {
+				preparingPlayback = false
+				player.play()
+			}
+
+			try? await Task.sleep(for: .milliseconds(250))
 		}
 	}
 }
