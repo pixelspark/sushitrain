@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,6 +58,27 @@ func TestIsSelectionSuperfluous(t *testing.T) {
 		if superfluous != tc.superfluous || !errors.Is(err, tc.err) {
 			t.Errorf("%s: got superfluous=%t err=%v, expected superfluous=%t err=%v", tc.path, superfluous, err, tc.superfluous, tc.err)
 		}
+	}
+}
+
+func TestWithoutNeededItems(t *testing.T) {
+	composed, decomposed := "caf\u00e9", "cafe\u0301"
+	needed := []string{"needed", "dir/sub/file", decomposed, "prefix-long"}
+	paths := []string{
+		"needed",      // another device still has to delete this
+		"dir",         // selected directory containing such an item
+		"dir/sub",     // same, nested
+		composed,      // same item as in `needed`, in another Unicode form
+		"prefix",      // merely shares a prefix with a needed item
+		"needed/file", // only the parent is needed
+		"other",
+	}
+	got := withoutNeededItems(paths, needed)
+	if want := []string{"prefix", "needed/file", "other"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := withoutNeededItems(paths, nil); !slices.Equal(got, paths) {
+		t.Errorf("nothing needed: got %q, want %q", got, paths)
 	}
 }
 
