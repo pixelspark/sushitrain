@@ -50,6 +50,7 @@ enum PhotoBackupFolderStructure: String, Codable {
 	case byYearAndType = "byYearAndType"
 	case byYearMonth = "byYearMonth"
 	case byYearDashMonth = "byYearDashMonth"
+	case byYearDashMonthWithTimestamp = "byYearDashMonthWithTimestamp"
 	case byYearDashMonthAndType = "byYearDashMonthAndType"
 	case byYearMonthAndType = "byYearMonthAndType"
 	case singleFolder = "singleFolder"
@@ -66,6 +67,7 @@ enum PhotoBackupFolderStructure: String, Codable {
 		case .byYearMonth: return String(localized: "2024/08/IMG_2020.HEIC")
 		case .byYearMonthAndType: return String(localized: "2024/08/Video/IMG_2020.MOV")
 		case .byYearDashMonth: return String(localized: "2024-08/IMG_2020.HEIC")
+		case .byYearDashMonthWithTimestamp: return String(localized: "2024-08/2024-08-11T143005_IMG_2020.HEIC")
 		case .byYearDashMonthAndType: return String(localized: "2024-08/Video/IMG_2020.MOV")
 		case .byType: return String(localized: "Video/IMG_2020.MOV")
 		case .singleFolder: return String(localized: "IMG_2020.MOV")
@@ -76,7 +78,8 @@ enum PhotoBackupFolderStructure: String, Codable {
 	var usesTimeZone: Bool {
 		switch self {
 		case .byDate, .byDateAndType, .byDateComponent, .byDateComponentAndType, .singleFolderDatePrefixed,
-			.byYear, .byYearMonth, .byYearAndType, .byYearMonthAndType, .byYearDashMonth, .byYearDashMonthAndType:
+			.byYear, .byYearMonth, .byYearAndType, .byYearMonthAndType, .byYearDashMonth, .byYearDashMonthAndType,
+			.byYearDashMonthWithTimestamp:
 			return true
 		case .byType, .singleFolder: return false
 		}
@@ -93,7 +96,7 @@ enum PhotoBackupFolderStructure: String, Codable {
 		case .byYearMonth, .byYearMonthAndType:
 			return ["yyyy", "MM"]
 
-		case .byYearDashMonth, .byYearDashMonthAndType:
+		case .byYearDashMonth, .byYearDashMonthAndType, .byYearDashMonthWithTimestamp:
 			return ["yyyy-MM"]
 
 		case .byType, .singleFolder, .byDate, .byDateAndType, .singleFolderDatePrefixed:
@@ -536,7 +539,7 @@ enum PhotoBackupProgress {
 							let stem = (asset.originalFilename as NSString).deletingPathExtension
 							let editedStem = stem.hasPrefix("IMG_") ? "IMG_E" + String(stem.dropFirst(4)) : stem + "_edited"
 							let editedExtension = (edited.originalFilename as NSString).pathExtension
-							let originalName = asset.fileNameInFolder(structure: structure)
+							let originalName = asset.fileNameInFolder(structure: structure, timeZone: timeZone)
 							let prefix = String(originalName.dropLast(asset.originalFilename.count))
 							let editedPath = assetDirectoryPath.appending(
 								prefix + editedStem + "." + editedExtension, isDirectory: false)
@@ -913,8 +916,12 @@ extension PHAsset {
 		return path
 	}
 
-	func dateFormatter(timeZone: PhotoBackupTimeZone) -> DateFormatter {
+	private func dateFormatter(timeZone: PhotoBackupTimeZone, structure: PhotoBackupFolderStructure) -> DateFormatter {
 		let df = DateFormatter()
+		if structure == .byYearDashMonthWithTimestamp {
+			// Keep both path components stable across calendar and 12/24-hour preferences.
+			df.locale = Locale(identifier: "en_US_POSIX")
+		}
 		switch timeZone {
 		case .current:
 			df.timeZone = .current
@@ -930,17 +937,17 @@ extension PHAsset {
 		switch structure {
 		case .byDate, .byDateAndType:
 			if let creationDate = self.creationDate {
-				let dateFormatter = self.dateFormatter(timeZone: timeZone)
+				let dateFormatter = self.dateFormatter(timeZone: timeZone, structure: structure)
 				dateFormatter.dateFormat = "yyyy-MM-dd"
 				let dateString = dateFormatter.string(from: creationDate)
 				components.append(dateString)
 			}
 
 		case .byDateComponent, .byDateComponentAndType, .byYear, .byYearMonth, .byYearAndType, .byYearMonthAndType,
-			.byYearDashMonth, .byYearDashMonthAndType:
+			.byYearDashMonth, .byYearDashMonthAndType, .byYearDashMonthWithTimestamp:
 			if let creationDate = self.creationDate {
 				let dateComponents = structure.dateComponentsForPath
-				let dateFormatter = self.dateFormatter(timeZone: timeZone)
+				let dateFormatter = self.dateFormatter(timeZone: timeZone, structure: structure)
 				for dateComponent in dateComponents {
 					dateFormatter.dateFormat = dateComponent
 					let dateString = dateFormatter.string(from: creationDate)
@@ -957,7 +964,8 @@ extension PHAsset {
 			if self.mediaType == .video {
 				components.append("Video")
 			}
-		case .byDate, .singleFolder, .singleFolderDatePrefixed, .byDateComponent, .byYear, .byYearMonth, .byYearDashMonth:
+		case .byDate, .singleFolder, .singleFolderDatePrefixed, .byDateComponent, .byYear, .byYearMonth, .byYearDashMonth,
+			.byYearDashMonthWithTimestamp:
 			break
 		}
 
@@ -973,7 +981,8 @@ extension PHAsset {
 		switch structure {
 		case .byDateAndType, .byType, .byDateComponentAndType, .byYearAndType, .byYearMonthAndType, .byYearDashMonthAndType:
 			path = path.appending("Live", isDirectory: true)
-		case .byDate, .singleFolder, .singleFolderDatePrefixed, .byDateComponent, .byYear, .byYearMonth, .byYearDashMonth:
+		case .byDate, .singleFolder, .singleFolderDatePrefixed, .byDateComponent, .byYear, .byYearMonth, .byYearDashMonth,
+			.byYearDashMonthWithTimestamp:
 			break
 		}
 		return path
@@ -983,7 +992,7 @@ extension PHAsset {
 		structure: PhotoBackupFolderStructure, subdirectoryPath: EntryPath, timeZone: PhotoBackupTimeZone,
 		replaceExtension: Bool
 	) -> EntryPath {
-		var fileName = self.fileNameInFolder(structure: structure)
+		var fileName = self.fileNameInFolder(structure: structure, timeZone: timeZone)
 		if replaceExtension {
 			// Replace file extension: IMG_1337.MOV
 			fileName = (fileName as NSString).deletingPathExtension + ".MOV"
@@ -999,11 +1008,17 @@ extension PHAsset {
 		.appending(fileName, isDirectory: false)
 	}
 
-	func fileNameInFolder(structure: PhotoBackupFolderStructure) -> String {
+	func fileNameInFolder(structure: PhotoBackupFolderStructure, timeZone: PhotoBackupTimeZone) -> String {
 		switch structure {
 		case .byDate, .byDateAndType, .byDateComponent, .byDateComponentAndType, .singleFolder, .byType, .byYear,
 			.byYearMonth, .byYearAndType, .byYearMonthAndType, .byYearDashMonth, .byYearDashMonthAndType:
 			return self.originalFilename
+
+		case .byYearDashMonthWithTimestamp:
+			guard let creationDate else { return self.originalFilename }
+			let dateFormatter = self.dateFormatter(timeZone: timeZone, structure: structure)
+			dateFormatter.dateFormat = "yyyy-MM-dd'T'HHmmss"
+			return "\(dateFormatter.string(from: creationDate))_\(self.originalFilename)"
 
 		case .singleFolderDatePrefixed:
 			if let creationDate = self.creationDate {
@@ -1020,7 +1035,7 @@ extension PHAsset {
 		structure: PhotoBackupFolderStructure, subdirectoryPath: EntryPath, timeZone: PhotoBackupTimeZone
 	) -> EntryPath {
 		return self.directoryPathInFolder(structure: structure, subdirectoryPath: subdirectoryPath, timeZone: timeZone)
-			.appending(self.fileNameInFolder(structure: structure), isDirectory: false)
+			.appending(self.fileNameInFolder(structure: structure, timeZone: timeZone), isDirectory: false)
 	}
 }
 

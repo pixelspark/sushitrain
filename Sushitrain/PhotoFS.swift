@@ -302,7 +302,7 @@ struct PhotoFSConfiguration: Codable, Equatable {
 
 extension PhotoBackupFolderStructure {
 	fileprivate func place(asset: PHAsset, root: CustomFSDirectory, timeZone: PhotoBackupTimeZone) {
-		let translatedFileName = asset.fileNameInFolder(structure: self)
+		let translatedFileName = asset.fileNameInFolder(structure: self, timeZone: timeZone)
 		let subdirs = asset.subdirectoriesInFolder(structure: self, timeZone: timeZone)
 
 		var dir = root

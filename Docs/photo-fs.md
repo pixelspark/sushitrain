@@ -15,6 +15,15 @@ The photo folder feature is implemented by tricking Syncthing into thinking that
 the photos as files, which is not actually the case. Instead our code 'simulates' a file system, and the photo files are
 provided to the Syncthing code on demand.
 
+## Timestamped file names
+
+In either mode, choose **Year-month (date and time in file name)** under **Folder structure** to get paths such as
+`2024-08/2024-08-11T143005_IMG_2020.HEIC`. The month and the 24-hour timestamp both use the asset's creation date
+in the selected time zone. If the date is missing, the original file name is used without a month subdirectory.
+
+When switching from another app, compare a few paths in a separate folder first. Changing the layout or time zone
+can cause previously exported photos to be saved again under different paths.
+
 ## Technical details
 
 As interfacing with the system photo library is only really practical from the Swift side, the implementation is slightly
