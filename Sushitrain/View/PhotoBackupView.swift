@@ -510,6 +510,14 @@ struct PhotoFolderStructureView: View {
 			Text("Year/Month/Day/Type").tag(PhotoBackupFolderStructure.byDateComponentAndType)
 		}
 		.pickerStyle(.menu)
+
+		if folderStructure == .byYearDashMonthWithTimestamp {
+			Text(
+				"Choose a fixed time zone to keep file names stable. With “Current”, changing time zones can rename every photo or cause duplicate exports."
+			)
+			.font(.footnote)
+			.foregroundStyle(.secondary)
+		}
 	}
 }
 

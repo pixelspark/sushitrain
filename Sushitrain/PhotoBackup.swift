@@ -77,11 +77,11 @@ enum PhotoBackupFolderStructure: String, Codable {
 
 	var usesTimeZone: Bool {
 		switch self {
-		case .byDate, .byDateAndType, .byDateComponent, .byDateComponentAndType, .singleFolderDatePrefixed,
+		case .byDate, .byDateAndType, .byDateComponent, .byDateComponentAndType,
 			.byYear, .byYearMonth, .byYearAndType, .byYearMonthAndType, .byYearDashMonth, .byYearDashMonthAndType,
 			.byYearDashMonthWithTimestamp:
 			return true
-		case .byType, .singleFolder: return false
+		case .byType, .singleFolder, .singleFolderDatePrefixed: return false
 		}
 	}
 

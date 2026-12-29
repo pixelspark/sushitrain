@@ -9246,6 +9246,52 @@
         }
       }
     },
+    "Choose a fixed time zone to keep file names stable. With “Current”, changing time zones can rename every photo or cause duplicate exports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle eine feste Zeitzone, damit die Dateinamen gleich bleiben. Mit „Aktuell“ kann ein Zeitzonenwechsel alle Fotos umbenennen oder zu doppelten Exporten führen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una zona horaria fija para conservar los nombres de archivo. Con «Actual», cambiar de zona horaria puede cambiar el nombre de todas las fotos o duplicar las exportaciones."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un fuso orario fisso per mantenere invariati i nomi dei file. Con “Corrente”, un cambio di fuso orario può rinominare tutte le foto o causare esportazioni duplicate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル名を維持するには、固定のタイムゾーンを選択してください。「現在」を選ぶと、タイムゾーンが変わった際にすべての写真の名前が変わったり、重複して書き出されたりすることがあります。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies een vaste tijdzone om bestandsnamen te behouden. Met ‘Huidig’ kan een andere tijdzone alle foto’s een andere naam geven of tot dubbele export leiden."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виберіть фіксований часовий пояс, щоб зберегти назви файлів. Якщо вибрано «Поточний», зміна часового поясу може призвести до перейменування всіх фото або повторного експорту."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择固定时区以保持文件名不变。选择“当前”时，更改时区可能会导致所有照片重命名或重复导出。"
+          }
+        }
+      }
+    },
     "Cleaning up..." : {
       "localizations" : {
         "de" : {

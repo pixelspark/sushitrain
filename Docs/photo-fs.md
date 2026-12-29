@@ -21,8 +21,10 @@ In either mode, choose **Year-month (date and time in file name)** under **Folde
 `2024-08/2024-08-11T143005_IMG_2020.HEIC`. The month and the 24-hour timestamp both use the asset's creation date
 in the selected time zone. If the date is missing, the original file name is used without a month subdirectory.
 
-When switching from another app, compare a few paths in a separate folder first. Changing the layout or time zone
-can cause previously exported photos to be saved again under different paths.
+Choose a fixed time zone to keep file names stable. With **Current**, moving to a different time zone can change
+every timestamped name. Photo Back-up may export the same photos again, and Photo Folders may propagate the old
+paths as deletions and the new paths as additions. When switching from another app, match its time zone and compare
+a few paths in a separate folder first.
 
 ## Technical details
 
