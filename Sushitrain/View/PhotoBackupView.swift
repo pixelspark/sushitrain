@@ -518,6 +518,13 @@ struct PhotoFolderStructureView: View {
 			.font(.footnote)
 			.foregroundStyle(.secondary)
 		}
+		else if folderStructure == .singleFolderDatePrefixed {
+			Text(
+				"The date prefix uses your device’s current time zone. Changing time zones can give some photos a different file name and cause duplicate exports."
+			)
+			.font(.footnote)
+			.foregroundStyle(.secondary)
+		}
 	}
 }
 

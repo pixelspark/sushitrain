@@ -39848,6 +39848,52 @@
         }
       }
     },
+    "The date prefix uses your device’s current time zone. Changing time zones can give some photos a different file name and cause duplicate exports." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Datumspräfix verwendet die aktuelle Zeitzone deines Geräts. Bei einem Zeitzonenwechsel können einige Fotos einen anderen Dateinamen erhalten und erneut exportiert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El prefijo de fecha usa la zona horaria actual del dispositivo. Al cambiar de zona horaria, algunas fotos pueden recibir otro nombre de archivo y exportarse de nuevo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il prefisso della data usa il fuso orario attuale del dispositivo. Se cambi fuso orario, alcune foto potrebbero avere un nome file diverso ed essere esportate di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル名の先頭の日付にはデバイスの現在のタイムゾーンが使われます。タイムゾーンが変わると、一部の写真のファイル名が変わり、重複して書き出されることがあります。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De datum aan het begin van de bestandsnaam gebruikt de huidige tijdzone van je apparaat. Als je van tijdzone verandert, kunnen sommige foto’s een andere bestandsnaam krijgen en opnieuw worden geëxporteerd."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для дати на початку назви файлу використовується поточний часовий пояс пристрою. Після зміни часового поясу деякі фото можуть отримати інші назви файлів і експортуватися повторно."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日期前缀使用设备当前的时区。更改时区可能会导致部分照片的文件名发生变化，从而重复导出。"
+          }
+        }
+      }
+    },
     "The dates in the file names/paths will always be in the '%@' timezone. If a photo was taken in a different time zone and close to midnight, the day may differ. Changing this setting may cause photos to be saved once again." : {
       "localizations" : {
         "de" : {

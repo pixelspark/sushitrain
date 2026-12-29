@@ -26,6 +26,10 @@ every timestamped name. Photo Back-up may export the same photos again, and Phot
 paths as deletions and the new paths as additions. When switching from another app, match its time zone and compare
 a few paths in a separate folder first.
 
+**Single folder (date in file name)** always uses the device’s current time zone for the date prefix. A photo
+taken near midnight can get a different date after you travel. Photo Back-up may export it again, and Photo
+Folders may show it under a new name.
+
 ## Technical details
 
 As interfacing with the system photo library is only really practical from the Swift side, the implementation is slightly
