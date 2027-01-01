@@ -11,25 +11,47 @@ import QuickLook
 struct ExtraFilesView: View {
 	private static let conflictFileMarker = ".sync-conflict"
 
+	private enum SearchState {
+		case searching(UUID)
+		case unavailable(String)
+		case loaded([String], hasConflicts: Bool)
+	}
+
 	var folder: SushitrainFolder
 	@Environment(AppState.self) private var appState
 	@Environment(\.showToast) private var showToast
 
-	@State private var extraFiles: [String] = []
+	@State private var searchState: SearchState = .searching(UUID())
 	@Environment(\.dismiss) private var dismiss
 	@State private var verdicts: [String: Bool] = [:]
 	@State private var allVerdict: Bool? = nil
 	@State private var errorMessage: String? = nil
 	@State private var showApplyConfirmation = false
 	@State private var showConflictFiles = false
-	@State private var hasConflictFiles = false
+
+	private var extraFiles: [String] {
+		guard case .loaded(let files, _) = searchState else { return [] }
+		return files
+	}
 
 	var body: some View {
-		Group {
-			if extraFiles.isEmpty {
+		ZStack {
+			switch searchState {
+			case .searching:
+				ProgressView("Searching…")
+			case .unavailable(let message):
+				ContentUnavailableView {
+					Label("Unable to load files", systemImage: "exclamationmark.triangle")
+				} description: {
+					Text(message)
+				} actions: {
+					Button("Retry") {
+						Task { await reload() }
+					}
+				}
+			case .loaded(let files, _) where files.isEmpty:
 				ContentUnavailableView("No extra files found", systemImage: "checkmark.circle")
-			}
-			else {
+			case .loaded(let extraFiles, let hasConflictFiles):
 				List {
 					Section {
 						if folder.folderType() == SushitrainFolderTypeSendReceive {
@@ -99,9 +121,7 @@ struct ExtraFilesView: View {
 			}
 		}
 		.refreshable {
-			Task {
-				await reload()
-			}
+			await reload()
 		}
 		.contextMenu {
 			Button("Refresh", systemImage: "arrow.clockwise") {
@@ -236,14 +256,31 @@ struct ExtraFilesView: View {
 		}
 	}
 
-	private func reload() async {
-		if folder.isIdleOrSyncing {
-			extraFiles = await Task.detached { return (try? folder.extraneousFiles().asArray().sorted()) ?? [] }.value
-			hasConflictFiles = extraFiles.contains(where: { $0.contains(Self.conflictFileMarker) })
+	@MainActor private func reload() async {
+		var error: NSError?
+		let status = folder.state(&error)
+		if let error {
+			searchState = .unavailable(error.localizedDescription)
+			return
 		}
-		else {
-			extraFiles = []
-			hasConflictFiles = false
+		guard status == "idle" || status == "syncing" else {
+			searchState = .unavailable(String(localized: "Folder is busy"))
+			return
+		}
+
+		let requestID = UUID()
+		searchState = .searching(requestID)
+		let result = await Task.detached { [folder] in
+			try folder.extraneousFiles().asArray().sorted()
+		}.result
+
+		// A newer refresh may have finished while this search was running.
+		guard case .searching(let currentID) = searchState, currentID == requestID else { return }
+		switch result {
+		case .success(let files):
+			searchState = .loaded(files, hasConflicts: files.contains { $0.contains(Self.conflictFileMarker) })
+		case .failure(let error):
+			searchState = .unavailable(error.localizedDescription)
 		}
 	}
 }

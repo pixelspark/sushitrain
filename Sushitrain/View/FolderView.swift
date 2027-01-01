@@ -338,20 +338,20 @@ struct FolderSyncTypePicker: View {
 			return
 		}
 
-		// Prohibit change in selection mode when there are extraneous files
+		// Check local files even inside directories excluded from Review.
 		Task.detached {
-			var hasExtra: ObjCBool = false
+			var hasBlockingFiles: ObjCBool = false
 			do {
-				let _ = try folder.hasExtraneousFiles(&hasExtra)
-				let hasExtraFinal = hasExtra
+				let _ = try folder.hasFilesBlockingModeChange(&hasBlockingFiles)
+				let blocked = hasBlockingFiles
 				DispatchQueue.main.async {
 					guard refreshID == requestID else { return }
-					changeProhibited = hasExtraFinal.boolValue
+					changeProhibited = blocked.boolValue
 				}
 			}
 			catch {
 				Log.warn(
-					"Error calling hasExtraneousFiles: \(error.localizedDescription)"
+					"Error calling hasFilesBlockingModeChange: \(error.localizedDescription)"
 				)
 				DispatchQueue.main.async {
 					guard refreshID == requestID else { return }
@@ -425,19 +425,19 @@ struct FolderDirectionPicker: View {
 			return
 		}
 
-		// Prohibit change in selection mode when there are extraneous files
+		// Check local files even inside directories excluded from Review.
 		Task.detached {
 			do {
-				var hasExtra: ObjCBool = false
-				let _ = try folder.hasExtraneousFiles(&hasExtra)
-				let hasExtraFinal = hasExtra
+				var hasBlockingFiles: ObjCBool = false
+				let _ = try folder.hasFilesBlockingModeChange(&hasBlockingFiles)
+				let blocked = hasBlockingFiles
 				DispatchQueue.main.async {
-					changeProhibited = hasExtraFinal.boolValue
+					changeProhibited = blocked.boolValue
 				}
 			}
 			catch {
 				Log.warn(
-					"Error calling hasExtraneousFiles: \(error.localizedDescription)"
+					"Error calling hasFilesBlockingModeChange: \(error.localizedDescription)"
 				)
 				DispatchQueue.main.async {
 					changeProhibited = true

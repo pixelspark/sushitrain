@@ -786,23 +786,50 @@ func (fld *Folder) HasExtraneousFiles() (bool, error) {
 	return files.Count() > 0, nil
 }
 
-// List of files that are not selected but exist locally. When stopAtOne = true, return after finding just one file
-func (fld *Folder) extraneousFiles(stopAtOne bool) (*ListOfStrings, error) {
-	cfg := fld.folderConfiguration()
-
-	if cfg == nil {
-		return nil, errors.New("folder does not exist")
+// HasFilesBlockingModeChange keeps the stricter check for selection and direction changes.
+// Switching to all files can bring a parent directory into sync. If a peer then
+// deletes it, Syncthing may remove local files under (?d) directories as well.
+func (fld *Folder) HasFilesBlockingModeChange() (bool, error) {
+	cfg, ignores, err := fld.localScanInputs()
+	if err != nil {
+		return false, err
 	}
+	files, err := fld.client.scanLocalFiles(cfg.Filesystem(), ignores, cfg.MarkerName, localScanOptions{
+		stopAtOne: true, includeIgnoredDirs: true,
+	})
+	if err != nil {
+		return false, err
+	}
+	return files.Count() > 0, nil
+}
 
+func (fld *Folder) localScanInputs() (*config.FolderConfiguration, *ignore.Matcher, error) {
+	cfg := fld.folderConfiguration()
+	if cfg == nil {
+		return nil, nil, errors.New("folder does not exist")
+	}
 	ignores, err := fld.loadIgnores()
+	return cfg, ignores, err
+}
+
+func (fld *Folder) extraneousFiles(stopAtOne bool) (*ListOfStrings, error) {
+	cfg, ignores, err := fld.localScanInputs()
 	if err != nil {
 		return nil, err
 	}
-
 	return fld.client.extraneousFiles(cfg.Filesystem(), ignores, cfg.MarkerName, stopAtOne)
 }
 
 func (clt *Client) extraneousFiles(ffs fs.Filesystem, ignores *ignore.Matcher, markerName string, stopAtOne bool) (*ListOfStrings, error) {
+	return clt.scanLocalFiles(ffs, ignores, markerName, localScanOptions{stopAtOne: stopAtOne})
+}
+
+type localScanOptions struct {
+	stopAtOne          bool
+	includeIgnoredDirs bool
+}
+
+func (clt *Client) scanLocalFiles(ffs fs.Filesystem, ignores *ignore.Matcher, markerName string, opts localScanOptions) (*ListOfStrings, error) {
 	selection := newSelection(ignores.Lines())
 
 	// Can't have extraneous files when you are not a selective ignore folder
@@ -834,28 +861,34 @@ func (clt *Client) extraneousFiles(ffs fs.Filesystem, ignores *ignore.Matcher, m
 			return nil
 		}
 
-		// Ignore directories, only files count
-		if info.IsDir() {
+		// The walk root is not an entry, even if a pattern like ".*" matches ".".
+		if path == "." || path == "" {
+			return nil
+		}
+		if info.IsDir() && opts.includeIgnoredDirs {
 			return nil
 		}
 
-		// Ignore whatever is on the 'extraneous ignore' list (used to ignore .DS_Store and similar)
-		if clt.isExtraneousIgnored(filepath.Base(path)) {
-			return nil
-		}
-
-		// Ignore anything that is ignored by global ignore patterns in a selective folder
+		// Only global ignores exclude a whole subtree from Review. Unselected
+		// directories also match the final "*", but can contain new files.
 		for _, globPattern := range alwaysIgnoreGlobs {
 			if globPattern.Match(path) {
+				if info.IsDir() {
+					return fs.SkipDir
+				}
 				return nil
 			}
+		}
+
+		if info.IsDir() || clt.isExtraneousIgnored(filepath.Base(path)) {
+			return nil
 		}
 
 		// Check ignore status
 		result := ignores.Match(path)
 		if result.IsIgnored() {
 			extraFiles = append(extraFiles, path)
-			if stopAtOne {
+			if opts.stopAtOne {
 				return foundOneError
 			}
 		}
