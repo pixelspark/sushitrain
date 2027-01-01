@@ -220,7 +220,9 @@ struct SyncState: Equatable {
 	private(set) var appPersistentStatistics = AppPersistentStatistics()
 	private(set) var localDeviceID: String = ""
 	private(set) var eventCounter: Int = 0
-	fileprivate(set) var lastUploadProgress: ContinuousClock.Instant?
+	private(set) var lastUploadProgress: ContinuousClock.Instant?
+	@ObservationIgnored private var lastDownloadProgress: ContinuousClock.Instant?
+	@ObservationIgnored private var statusExpiry: Task<Void, Never>?
 	fileprivate(set) var folderScanRevisions: [String: Int] = [:]
 	private(set) var foldersWithExtraFiles: [String] = []
 	private(set) var startupState: AppStartupState = .notStarted
@@ -712,17 +714,48 @@ struct SyncState: Equatable {
 		#endif
 	}
 
-	func update() {
+	// Silence can expire a status indicator, but doesn't prove that syncing has finished.
+	private func updateTransferStatus(event: String? = nil) {
+		let now = ContinuousClock.now
+		if !client.isUploading() {
+			lastUploadProgress = nil
+		}
+		else if event == "RemoteDownloadProgress" || lastUploadProgress == nil {
+			lastUploadProgress = now
+		}
+		if !client.isDownloading() {
+			lastDownloadProgress = nil
+		}
+		else if event == "DownloadProgress" || lastDownloadProgress == nil {
+			lastDownloadProgress = now
+		}
+
+		let timeout = Duration.seconds(15)
+		let uploadExpiry = lastUploadProgress?.advanced(by: timeout) ?? now
+		let downloadExpiry = lastDownloadProgress?.advanced(by: timeout) ?? now
+		let nextState = SyncState(
+			isDownloading: downloadExpiry > now,
+			isUploading: uploadExpiry > now,
+			connectedPeerCount: client.connectedPeerCount()
+		)
+		if syncState != nextState {
+			syncState = nextState
+		}
+
+		// Wake once at the earliest deadline, even if no final event arrives.
+		if statusExpiry == nil, let deadline = [uploadExpiry, downloadExpiry].filter({ $0 > now }).min() {
+			statusExpiry = Task { [weak self] in
+				try? await Task.sleep(until: deadline, clock: .continuous)
+				self?.statusExpiry = nil
+				self?.updateTransferStatus()
+			}
+		}
+	}
+
+	func update(event: String? = nil) {
 		guard self.hasLoadedClient else { return }
 		self.localDeviceID = self.client.deviceID()
-		let nextState = SyncState(
-			isDownloading: self.client.isDownloading(),
-			isUploading: self.client.isUploading(),
-			connectedPeerCount: self.client.connectedPeerCount()
-		)
-		if self.syncState != nextState {
-			self.syncState = nextState
-		}
+		updateTransferStatus(event: event)
 
 		Task {
 			await self.updateBadge()
@@ -1228,10 +1261,7 @@ extension SushitrainDelegate: SushitrainClientDelegateProtocol {
 	func onEvent(_ event: String?) {
 		let appState = self.appState
 		DispatchQueue.main.async {
-			if event == "RemoteDownloadProgress" {
-				appState.lastUploadProgress = .now
-			}
-			appState.update()
+			appState.update(event: event)
 			appState.changePublisher.send()
 		}
 	}

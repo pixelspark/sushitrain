@@ -483,8 +483,8 @@ struct SushitrainApp: App {
 
 		private var menuIcon: String {
 			if appState.startupState == .started {
-				if appState.client.connectedPeerCount() > 0 {
-					if appState.client.isDownloading() || appState.client.isUploading() {
+				if appState.syncState.connectedPeerCount > 0 {
+					if appState.syncState.isDownloading || appState.syncState.isUploading {
 						return "folder.fill.badge.gearshape"
 					}
 					return "folder.fill"

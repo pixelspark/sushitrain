@@ -239,21 +239,18 @@ private struct NetworkStatusView: View {
 
 struct OverallStatusView: View {
 	@Environment(AppState.self) private var appState
-	@State private var connectedPeerCount = 0
 	@State private var peerCount = 0
-	@State private var isDownloading = false
-	@State private var isUploading = false
 
 	var body: some View {
 		Group {
-			if self.connectedPeerCount > 0 {
-				if isDownloading || isUploading {
-					if isDownloading {
+			if appState.syncState.connectedPeerCount > 0 {
+				if appState.syncState.isDownloading || appState.syncState.isUploading {
+					if appState.syncState.isDownloading {
 						OverallDownloadProgressView()
 					}
 
 					// Uploads
-					if isUploading {
+					if appState.syncState.isUploading {
 						NavigationLink(destination: UploadsView()) {
 							OverallUploadStatusView()
 						}
@@ -272,30 +269,17 @@ struct OverallStatusView: View {
 					.contentTransition(.numericText())
 			}
 		}
+		.animation(.default, value: appState.syncState)
 		.task(id: appState.eventCounter) {
-			await self.update()
+			peerCount = await appState.peers().count
 		}
 	}
 
 	private var peerStatusText: String {
 		if peerCount > 0 {
-			return "\(connectedPeerCount)/\(peerCount - 1)"
+			return "\(appState.syncState.connectedPeerCount)/\(peerCount - 1)"
 		}
 		return ""
-	}
-
-	private func update() async {
-		let isDownloading = self.appState.client.isDownloading()
-		let isUploading = self.appState.client.isUploading()
-		let connectedPeerCount = self.appState.client.connectedPeerCount()
-		let peerCount = await self.appState.peers().count
-
-		withAnimation {
-			self.isDownloading = isDownloading
-			self.isUploading = isUploading
-			self.connectedPeerCount = connectedPeerCount
-			self.peerCount = peerCount
-		}
 	}
 }
 
