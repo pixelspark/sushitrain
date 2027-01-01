@@ -211,7 +211,6 @@ enum PhotoBackupProgress {
 
 	@MainActor func cancel() {
 		self.photoBackupTask?.cancel()
-		self.photoBackupTask = nil
 	}
 
 	@discardableResult
@@ -276,29 +275,32 @@ enum PhotoBackupProgress {
 			var onlyTheseLocalIdentifiers: Set<String>? = nil
 			let changeToken = PHPhotoLibrary.shared().currentChangeToken
 			Log.info("Current change token: \(changeToken)")
-			if let lastSuccessfulChangeToken = await self.lastSuccessfulChangeToken {
+			if fullExport {
+				// An interrupted full export can leave gaps older than the previous token.
+				await MainActor.run { self.resetLastSuccessfulChangeToken() }
+			}
+			else if let lastSuccessfulChangeToken = await self.lastSuccessfulChangeToken {
 				Log.info("Last change token: \(lastSuccessfulChangeToken)")
-				if !fullExport {
-					do {
-						let ids = try self.insertedOrUpdatedLocalIdentifiers(since: lastSuccessfulChangeToken, to: changeToken)
-						if ids.isEmpty {
-							// FIXME: we are skipping purge here
-							Log.info("Nothing changed and not a full export, finishing early!")
-							DispatchQueue.main.async {
-								self.progress = .finished(savedAssets: nil, purgedAssets: nil)
-								self.lastCompletedDate = Date.now.timeIntervalSinceReferenceDate
-							}
-							return
+				do {
+					let ids = try self.insertedOrUpdatedLocalIdentifiers(since: lastSuccessfulChangeToken, to: changeToken)
+					if ids.isEmpty {
+						// FIXME: we are skipping purge here
+						Log.info("Nothing changed and not a full export, finishing early!")
+						try await MainActor.run {
+							try Task.checkCancellation()
+							self.progress = .finished(savedAssets: nil, purgedAssets: nil)
+							self.lastCompletedDate = Date.now.timeIntervalSinceReferenceDate
 						}
-						onlyTheseLocalIdentifiers = ids
+						return
 					}
-					catch PHPhotosError.persistentChangeTokenExpired,
-						PHPhotosError.persistentChangeDetailsUnavailable
-					{
-						Log.warn("Persistent change token expired or details unavailable; resetting the saved change token")
-						DispatchQueue.main.async {
-							self.lastSuccessfulChangeToken = nil
-						}
+					onlyTheseLocalIdentifiers = ids
+				}
+				catch PHPhotosError.persistentChangeTokenExpired,
+					PHPhotosError.persistentChangeDetailsUnavailable
+				{
+					Log.warn("Persistent change token expired or details unavailable; resetting the saved change token")
+					DispatchQueue.main.async {
+						self.lastSuccessfulChangeToken = nil
 					}
 				}
 			}
@@ -339,7 +341,7 @@ enum PhotoBackupProgress {
 				return
 			}
 
-			try await self.backupAlbum(
+			let counts = try await self.backupAlbum(
 				appState: appState,
 				album: album,
 				folder: folder,
@@ -352,10 +354,14 @@ enum PhotoBackupProgress {
 				onlyTheseLocalIdentifiers: onlyTheseLocalIdentifiers
 			)
 
-			// Save change token
-			DispatchQueue.main.async {
+			// Commit the checkpoint and completion status together, including a late cancellation check.
+			try await MainActor.run {
+				try Task.checkCancellation()
 				self.lastSuccessfulChangeToken = changeToken
+				self.lastCompletedDate = Date.now.timeIntervalSinceReferenceDate
+				self.progress = .finished(savedAssets: counts.saved, purgedAssets: counts.purged)
 			}
+			Log.info("Photo back-up done")
 		}
 		return self.photoBackupTask
 	}
@@ -415,7 +421,8 @@ enum PhotoBackupProgress {
 		includeAllBurstAssets: Bool,
 		isInBackground: Bool,
 		onlyTheseLocalIdentifiers: Set<String>?
-	) async throws {
+	) async throws -> (saved: Int, purged: Int) {
+		var failedIdentifiers = Set<String>()
 		// Fetch assets to export
 		var cancellingError: Error? = nil
 		let options: PHFetchOptions?
@@ -480,6 +487,7 @@ enum PhotoBackupProgress {
 				let inFolderPath = asset.pathInFolder(structure: structure, subdirectoryPath: subDirectoryPath, timeZone: timeZone)
 				Log.info("- \(inFolderPath) \(dirInFolder) \(subDirectoryPath)")
 
+				var skipPrimary = false
 				// Check if this photo was saved or deleted before
 				if purgeEnabled || !fullExport {
 					if let entry = try? folder.getFileInformation(inFolderPath.pathInFolder) {
@@ -505,21 +513,20 @@ enum PhotoBackupProgress {
 						if !fullExport {
 							if entry.isDeleted() {
 								Log.info("Entry at \(inFolderPath) was deleted, not saving again")
+								return
 							}
 							else {
 								Log.info("Entry at \(inFolderPath) exists, not saving again")
+								skipPrimary = true
 							}
-							return
 						}
 					}
 				}
 
-				// Create containing directory
-				try FileManager.default.createDirectory(at: dirInFolder, withIntermediateDirectories: true)
-
 				// Save asset if it doesn't exist already locally
 				let fileURL = folderURL.appending(path: inFolderPath.pathInFolder, directoryHint: .notDirectory)
-				if !FileManager.default.fileExists(atPath: fileURL.path) || fullExport {
+				if fullExport || (!skipPrimary && !FileManager.default.fileExists(atPath: fileURL.path)) {
+					try FileManager.default.createDirectory(at: dirInFolder, withIntermediateDirectories: true)
 					let resources = PHAssetResource.assetResources(for: asset)
 					let adjustment = resources.first { $0.type == .adjustmentData }
 					var exportsPhotoResources = false
@@ -570,7 +577,7 @@ enum PhotoBackupProgress {
 							PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
 								if let data = data {
 									do {
-										try data.write(to: fileURL)
+										try data.write(to: fileURL, options: .atomic)
 										selectPaths.append(inFolderPath)
 
 										// Set file creation and modified date to photo creation date. The modified date is what is synced
@@ -588,8 +595,9 @@ enum PhotoBackupProgress {
 									}
 								}
 								else {
+									failedIdentifiers.insert(asset.localIdentifier)
 									if let inICloud = info?[PHImageResultIsInCloudKey] as? NSNumber, inICloud.boolValue {
-										Log.warn("Asset is in iCloud and therefore ignored")
+										Log.warn("Asset is in iCloud, will retry later")
 									}
 									else if let error = info?[PHImageErrorKey] as? NSError {
 										Log.warn("Image data request failed: PHImageError \(error.localizedDescription) ")
@@ -611,11 +619,13 @@ enum PhotoBackupProgress {
 						)
 						.pathInFolder,
 						directoryHint: .isDirectory)
-					try FileManager.default.createDirectory(at: liveDirectoryURL, withIntermediateDirectories: true)
 					let liveFileURL = folderURL.appending(path: liveInFolderPath.pathInFolder, directoryHint: .notDirectory)
 					Log.info("Found live photo \(asset.originalFilename) \(liveInFolderPath)")
 
-					if !FileManager.default.fileExists(atPath: liveFileURL.path) {
+					if !FileManager.default.fileExists(atPath: liveFileURL.path),
+						fullExport || (try? folder.getFileInformation(liveInFolderPath.pathInFolder)) == nil
+					{
+						try FileManager.default.createDirectory(at: liveDirectoryURL, withIntermediateDirectories: true)
 						livePhotosToExport.append((asset, liveFileURL, liveInFolderPath))
 					}
 				}
@@ -654,6 +664,36 @@ enum PhotoBackupProgress {
 			throw ce
 		}
 
+		// Save sidecars before videos so an interrupted export never leaves a video hiding a missing sidecar.
+		resourceGroups: for (asset, resources) in resourceGroupsToExport {
+			for (resource, path) in resources {
+				let destination = folderURL.appending(path: path.pathInFolder, directoryHint: .notDirectory)
+				do {
+					try Task.checkCancellation()
+					try FileManager.default.createDirectory(
+						at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+					try await self.saveResource(resource, to: destination)
+					if let cd = asset.creationDate {
+						try FileManager.default.setAttributes(
+							[.creationDate: cd, .modificationDate: cd], ofItemAtPath: destination.path)
+					}
+					if isSelective {
+						let paths = SushitrainNewListOfStrings()!
+						paths.append(path.pathInFolder)
+						try folder.setLocalPathsExplicitlySelected(paths)
+					}
+					selectPaths.append(path)
+				}
+				catch {
+					try Task.checkCancellation()
+					Log.warn("Failed to save \(destination): \(error.localizedDescription)")
+					failedIdentifiers.insert(asset.localIdentifier)
+					continue resourceGroups
+				}
+			}
+			if asset.mediaType == .image { assetsSavedSuccessfully.append(asset) }
+		}
+
 		// Export videos
 		if categories.contains(.video) {
 			let videoCount = videosToExport.count
@@ -670,28 +710,12 @@ enum PhotoBackupProgress {
 				DispatchQueue.main.async { self.progress = .exportingVideos(index: idx, total: videoCount, current: nil) }
 
 				do {
-					try await withCheckedThrowingContinuation { resolve in
-						Log.info("Copying original video resource for \(asset.originalFilename)")
-
-						guard let resource = asset.primaryResource else {
-							Log.warn("No primary resource for video \(asset.originalFilename)")
-							resolve.resume()
-							return
-						}
-
-						PHAssetResourceManager.default().writeData(for: resource, toFile: fileURL, options: nil) { error in
-							if let error = error {
-								Log.warn("Failed to save original video for \(asset.originalFilename): \(error.localizedDescription)")
-								resolve.resume(throwing: error)
-							}
-							else {
-								Log.info("Copied original video resource for \(asset.originalFilename)")
-								resolve.resume()
-							}
-						}
-					}
+					if failedIdentifiers.contains(asset.localIdentifier) { continue }
+					guard let resource = asset.primaryResource else { throw CocoaError(.fileReadUnknown) }
+					try await self.saveResource(resource, to: fileURL)
 				}
 				catch {
+					failedIdentifiers.insert(asset.localIdentifier)
 					Log.warn("Failed to save original video for \(asset.originalFilename): \(error.localizedDescription)")
 					continue
 				}
@@ -715,7 +739,7 @@ enum PhotoBackupProgress {
 				Log.info("Exporting live photo \(asset.originalFilename) \(selectPath)")
 
 				do {
-					try await withCheckedThrowingContinuation { resolve in
+					let resource: PHAssetResource = try await withCheckedThrowingContinuation { resolve in
 						// Export live photo
 						let options = PHLivePhotoRequestOptions()
 						options.deliveryMode = .highQualityFormat
@@ -732,26 +756,20 @@ enum PhotoBackupProgress {
 
 							guard let livePhoto = livePhoto else {
 								Log.warn("Did not receive live photo for \(asset.originalFilename)")
-								resolve.resume()
+								resolve.resume(throwing: info?[PHImageErrorKey] as? Error ?? CocoaError(.fileReadUnknown))
 								return
 							}
 							let assetResources = PHAssetResource.assetResources(for: livePhoto)
 							guard let videoResource = assetResources.first(where: { $0.type == .pairedVideo }) else {
 								Log.warn("Could not find paired video resource for \(asset.originalFilename) \(assetResources)")
-								resolve.resume()
+								resolve.resume(throwing: CocoaError(.fileReadUnknown))
 								return
 							}
 
-							PHAssetResourceManager.default().writeData(for: videoResource, toFile: destURL, options: nil) { error in
-								if let error = error {
-									resolve.resume(throwing: error)
-								}
-								else {
-									resolve.resume()
-								}
-							}
+							resolve.resume(returning: videoResource)
 						}
 					}
+					try await self.saveResource(resource, to: destURL)
 
 					selectPaths.append(selectPath)
 					assetsSavedSuccessfully.append(asset)
@@ -763,53 +781,12 @@ enum PhotoBackupProgress {
 					}
 				}
 				catch {
+					failedIdentifiers.insert(asset.localIdentifier)
 					Log.warn("Failed to save \(destURL): \(error.localizedDescription)")
 				}
 
 				DispatchQueue.main.async { self.progress = .exportingLivePhotos(index: idx, total: liveCount, current: nil) }
 			}
-		}
-
-		// Finish resource groups before tagging or purging originals.
-		for (asset, resources) in resourceGroupsToExport {
-			for (resource, path) in resources {
-				let destination = folderURL.appending(path: path.pathInFolder, directoryHint: .notDirectory)
-				do {
-					try Task.checkCancellation()
-					try FileManager.default.createDirectory(
-						at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-					let temporaryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-					defer { try? FileManager.default.removeItem(at: temporaryURL) }
-					let options = PHAssetResourceRequestOptions()
-					options.isNetworkAccessAllowed = false
-					try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-						PHAssetResourceManager.default().writeData(for: resource, toFile: temporaryURL, options: options) { error in
-							if let error {
-								continuation.resume(throwing: error)
-							}
-							else {
-								continuation.resume()
-							}
-						}
-					}
-					try Data(contentsOf: temporaryURL).write(to: destination, options: .atomic)
-					if let cd = asset.creationDate {
-						try FileManager.default.setAttributes(
-							[.creationDate: cd, .modificationDate: cd], ofItemAtPath: destination.path)
-					}
-					if isSelective {
-						let paths = SushitrainNewListOfStrings()!
-						paths.append(path.pathInFolder)
-						try folder.setLocalPathsExplicitlySelected(paths)
-					}
-					selectPaths.append(path)
-				}
-				catch {
-					DispatchQueue.main.async { self.progress = .error(error.localizedDescription) }
-					throw error
-				}
-			}
-			if asset.mediaType == .image { assetsSavedSuccessfully.append(asset) }
 		}
 
 		// Select paths
@@ -834,6 +811,8 @@ enum PhotoBackupProgress {
 			}
 		}
 
+		try Task.checkCancellation()
+		assetsSavedSuccessfully.removeAll { failedIdentifiers.contains($0.localIdentifier) }
 		// Tag saved items
 		if await !savedAlbumID.isEmpty && !assetsSavedSuccessfully.isEmpty {
 			Log.info("Tagging \(assetsSavedSuccessfully.count) saved items")
@@ -853,6 +832,14 @@ enum PhotoBackupProgress {
 			}
 		}
 
+		try Task.checkCancellation()
+		guard failedIdentifiers.isEmpty else {
+			let message = String(
+				localized: "Some photos or videos could not be saved. They will be retried on the next back-up.")
+			await MainActor.run { self.progress = .error(message) }
+			throw CocoaError(.fileReadUnknown, userInfo: [NSLocalizedDescriptionKey: message])
+		}
+
 		// Purge
 		var purgedAssetCount = 0
 		if !isInBackground && purgeEnabled && !originalsToPurge.isEmpty {
@@ -865,18 +852,24 @@ enum PhotoBackupProgress {
 			purgedAssetCount = assets.count
 		}
 
-		// Write 'last completed' date
-		let purgedAssetCountLet = purgedAssetCount
-		let completedDate = Date.now.timeIntervalSinceReferenceDate
-		DispatchQueue.main.async {
-			self.lastCompletedDate = completedDate
-			self.progress = .finished(savedAssets: assets.count, purgedAssets: purgedAssetCountLet)
-		}
-		Log.info("Photo back-up done")
+		return (assets.count, purgedAssetCount)
+	}
 
-		#if os(iOS)
-			Log.info("Background time remaining: \(await UIApplication.shared.backgroundTimeRemaining))")
-		#endif
+	// A file at the destination is treated as complete on the next run. Publish only finished writes.
+	private nonisolated func saveResource(_ resource: PHAssetResource, to destination: URL) async throws {
+		let manager = FileManager.default
+		let temporaryURL = destination.deletingLastPathComponent()
+			.appendingPathComponent(".syncthing.\(UUID().uuidString).tmp")
+		defer { try? manager.removeItem(at: temporaryURL) }
+		let options = PHAssetResourceRequestOptions()
+		options.isNetworkAccessAllowed = false
+		try await PHAssetResourceManager.default().writeData(for: resource, toFile: temporaryURL, options: options)
+		if manager.fileExists(atPath: destination.path) {
+			_ = try manager.replaceItemAt(destination, withItemAt: temporaryURL)
+		}
+		else {
+			try manager.moveItem(at: temporaryURL, to: destination)
+		}
 	}
 }
 
