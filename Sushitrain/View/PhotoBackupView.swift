@@ -337,6 +337,7 @@ struct PhotoBackupSettingsView: View {
 						set: {
 							photoBackup.maxAgeDays = $0 ? 180 : 0
 						}))
+				.onChange(of: photoBackup.maxAgeDays) { _, _ in photoBackup.resetLastSuccessfulChangeToken() }
 			} footer: {
 				Text(
 					"If you delete photos from the folder, this will be remembered for six months, so they will not be saved to the folder again during this time. Enable this setting to prevent these photos from being exported again after six months."
