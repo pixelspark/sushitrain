@@ -363,7 +363,7 @@
 			dependencies = (
 			);
 			name = SushitrainCore;
-			passBuildSettingsInEnvironment = 1;
+			passBuildSettingsInEnvironment = 0;
 			productName = SushitrainCore;
 		};
 /* End PBXLegacyTarget section */
@@ -568,7 +568,6 @@
 /* Begin PBXTargetDependency section */
 		65AE12522C3A7ED400E721D4 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			platformFilter = ios;
 			target = 65AE124B2C3A7E7700E721D4 /* SushitrainCore */;
 			targetProxy = 65AE12512C3A7ED400E721D4 /* PBXContainerItemProxy */;
 		};
