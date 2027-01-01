@@ -186,8 +186,7 @@ extension SushitrainFolder {
 		return ft == SushitrainFolderTypeReceiveOnly || ft == SushitrainFolderTypeReceiveEncrypted
 	}
 
-	/** A folder is 'regular' if it is backed by a file system where paths in the index correspond to paths in that file
-	system.*/
+	/// In a regular folder, indexed paths correspond to native filesystem paths.
 	var isRegularFolder: Bool {
 		// Receive-encrypted folders are not regular
 		let folderType = self.folderType()
@@ -396,19 +395,14 @@ extension SushitrainEntry {
 	}
 
 	var localNativeFileURL: URL? {
-		// For photo folders, there is never a local native URL
-		if let f = self.folder, f.isPhotoFolder {
-			return nil
-		}
+		try? checkedLocalNativeFileURL()
+	}
 
-		var error: NSError? = nil
-		if self.isLocallyPresent() {
-			let path = self.localNativePath(&error)
-			if error == nil {
-				return URL(fileURLWithPath: path)
-			}
-		}
-		return nil
+	func checkedLocalNativeFileURL() throws -> URL? {
+		var error: NSError?
+		let path = self.localNativePathIfPresent(&error)
+		if let error { throw error }
+		return path.isEmpty ? nil : URL(fileURLWithPath: path, isDirectory: self.isDirectory())
 	}
 
 	nonisolated func isLocalOnlyCopy() async throws -> Bool {
@@ -441,7 +435,7 @@ extension SushitrainEntry {
 			return false
 		}
 
-		if self.isLocallyPresent() && self.localNativeFileURL != nil {
+		if self.isLocallyPresent() {
 			return true
 		}
 		else if self.isStreamable {

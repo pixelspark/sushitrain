@@ -52,8 +52,7 @@ type Folder struct {
 }
 
 func (fld *Folder) folderConfiguration() *config.FolderConfiguration {
-	folders := fld.client.config.Folders()
-	folderInfo, ok := folders[fld.FolderID]
+	folderInfo, ok := fld.client.config.Folder(fld.FolderID)
 	if !ok {
 		return nil
 	}
@@ -711,13 +710,10 @@ func (fld *Folder) IsSelective() (bool, error) {
 }
 
 func (fld *Folder) LocalNativePath() (string, error) {
-	fc := fld.folderConfiguration()
-	if fc == nil {
-		return "", errors.New("folder does not exist")
+	ffs, err := fld.filesystem()
+	if err != nil {
+		return "", err
 	}
-
-	// This is a bit of a hack, according to similar code in model.warnAboutOverwritingProtectedFiles :-)
-	ffs := fld.folderConfiguration().Filesystem()
 	if ffs.Type() != fs.FilesystemTypeBasic {
 		return "", errors.New("unsupported FS type")
 	}

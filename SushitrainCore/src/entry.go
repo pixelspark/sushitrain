@@ -179,21 +179,32 @@ func (entry *Entry) MaterializeSubdirectory() error {
 }
 
 func (entry *Entry) IsLocallyPresent() bool {
+	localPath, _ := entry.LocalNativePathIfPresent()
+	return localPath != ""
+}
+
+// LocalNativePathIfPresent returns an empty path for missing or virtual files.
+// Other lookup failures must reach callers deciding whether to download.
+func (entry *Entry) LocalNativePathIfPresent() (string, error) {
 	fc := entry.Folder.folderConfiguration()
 	if fc == nil {
-		return false
+		return "", errors.New("folder does not exist")
 	}
 
-	// Virtual filesystem paths do not correspond to native files.
 	if !isNativeFilesystem(fc.FilesystemType) {
-		return false
+		return "", nil
 	}
 
 	ffs := fc.Filesystem()
-	nativeFilename := osutil.NativeFilename(entry.info.FileName())
-	// Check the entry itself: a symlink is present even when its target is unavailable.
-	_, err := ffs.Lstat(nativeFilename)
-	return err == nil
+	name := osutil.NativeFilename(entry.Path())
+	// A symlink is present even when its target is unavailable.
+	if _, err := ffs.Lstat(name); err != nil {
+		if fs.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return filepath.Join(ffs.URI(), name), nil
 }
 
 // For non-selective folders, this will return true when not ignored
