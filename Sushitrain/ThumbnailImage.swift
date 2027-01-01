@@ -174,7 +174,6 @@ private let maxThumbnailDimensionsInPixels = 255
 
 private enum ThumbnailImageError: Error {
 	case invalidCacheKey
-	case invalidLocalURL
 }
 
 struct ThumbnailImage<Content>: View where Content: View {
@@ -233,8 +232,7 @@ enum PersistentCacheType {
 		}
 	}
 
-	/** Returns the path on the local disk where a thumbnail should be placed for the given cache key (it is not
-	 guaranteed to exist however) */
+	/// Returns the intended location of a thumbnail, which may not exist yet.
 	fileprivate func localPathFor(cacheKey: String) -> URL? {
 		assert(cacheKey.count > 3, "cache key too short")
 		let prefixA = String(cacheKey.prefix(1))
@@ -422,46 +420,46 @@ enum PersistentCacheType {
 		}
 	}
 
-	func cachedImage(for cacheKey: String) async -> Image? {
-		if let img = self.memoryImage(for: cacheKey) {
-			return img
+	private func cachedImage(for cacheKey: String, ensureOnDisk: Bool = false) async -> Image? {
+		var cached = self.memoryImage(for: cacheKey)
+		if !ensureOnDisk, let cached {
+			return cached
 		}
 
-		if self.diskCacheEnabled, let url = self.persistentCache.localPathFor(cacheKey: cacheKey) {
-			let path = url.path(percentEncoded: false)
-			if await Self.diskImageExists(path: path) {
-				if let image = await Self.loadDiskImage(path: path) {
-					self.setMemoryCacheOnly(image: image, cacheKey: cacheKey)
-					return image
-				}
-				else {
-					Log.warn("Could not load cached thumbnail: for \(cacheKey) at \(path)")
-				}
+		if let url = await self.cachedImageURL(for: cacheKey) {
+			if let cached { return cached }
+			if let image = await Self.loadDiskImage(at: url) {
+				self.setMemoryCacheOnly(image: image, cacheKey: cacheKey)
+				return image
 			}
+			Log.warn("Could not load cached thumbnail at \(url.path())")
 		}
 
-		if self !== Self.shared {
-			return await Self.shared.cachedImage(for: cacheKey)
+		if cached == nil, self !== Self.shared {
+			cached = await Self.shared.cachedImage(for: cacheKey)
 		}
 
-		return nil
+		// Only populate a missing cache entry. Rewriting an existing JPEG triggers another sync.
+		if ensureOnDisk, let cached {
+			await self.writeToDiskCache(image: cached, cacheKey: cacheKey)
+		}
+		return cached
 	}
 
-	private nonisolated static func diskImageExists(path: String) async -> Bool {
+	private func cachedImageURL(for cacheKey: String) async -> URL? {
+		guard self.diskCacheEnabled, let url = self.persistentCache.localPathFor(cacheKey: cacheKey) else {
+			return nil
+		}
 		return await Task.detached(priority: .utility) {
-			FileManager.default.fileExists(atPath: path)
+			FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
 		}.value
 	}
 
-	private nonisolated static func loadDiskImage(path: String) async -> Image? {
-		guard
-			let data = await Task.detached(
-				priority: .utility,
-				operation: {
-					try? Data(contentsOf: URL(fileURLWithPath: path))
-				}
-			).value
-		else {
+	private nonisolated static func loadDiskImage(at url: URL) async -> Image? {
+		let data = await Task.detached(priority: .utility) {
+			try? Data(contentsOf: url)
+		}.value
+		guard let data else {
 			return nil
 		}
 
@@ -507,13 +505,8 @@ enum PersistentCacheType {
 			return true
 		}
 
-		if self.diskCacheEnabled,
-			let url = self.persistentCache.localPathFor(cacheKey: cacheKey)
-		{
-			let path = url.path(percentEncoded: false)
-			if await Task.detached(priority: .utility, operation: { FileManager.default.fileExists(atPath: path) }).value {
-				return true
-			}
+		if await self.cachedImageURL(for: cacheKey) != nil {
+			return true
 		}
 
 		if self !== Self.shared {
@@ -580,51 +573,33 @@ enum PersistentCacheType {
 			return AsyncImagePhase.failure(ThumbnailImageError.invalidCacheKey)
 		}
 
-		// If we have a cached thumbnail, use that
-		if let cached = await self.cachedImage(for: cacheKey) {
-			if forceCache {
-				await self.writeToDiskCache(image: cached, cacheKey: cacheKey)
-			}
+		if let cached = await self.cachedImage(for: cacheKey, ensureOnDisk: forceCache) {
 			return .success(cached)
 		}
 
-		// For local files, ask QuickLook (and bypass our cache)
-		if file.isLocallyPresent() && !file.isZIM {
-			if let url = file.localNativeFileURL {
-				let result = await Task {
-					return await fetchQuicklookThumbnail(
-						url,
-						size: CGSize(
-							width: maxThumbnailDimensionsInPixels,
-							height: maxThumbnailDimensionsInPixels))
-				}.value
-
-				// For local files: save successful result to disk cache only if forceCache is set
-				// Normally, asking QuickLook for local files is fast and we don't need to waste space
-				// but if we are writing to a custom folder (that is shared as thumbnail cache with other
-				// devices) then we should write.
-				if case .success(let image) = result, forceCache {
-					Task.detached(priority: .background) {
-						await self.writeToDiskCache(image: image, cacheKey: cacheKey)
-					}
-				}
-
-				return result
-			}
-			else {
-				return AsyncImagePhase.failure(ThumbnailImageError.invalidLocalURL)
-			}
+		let localURL: URL?
+		do {
+			localURL = try file.checkedLocalNativeFileURL()
+		}
+		catch {
+			return .failure(error)
 		}
 
-		// We need to talk to remotes to get either a thumbnail, or generate our own thumbnail from (parts of) remote files
-		let strategy = file.thumbnailStrategy
-		let url = URL(string: file.onDemandURL())!
+		// QuickLook manages local thumbnails unless we are populating a shared cache.
+		if let localURL, !file.isZIM {
+			let result = await fetchQuicklookThumbnail(
+				localURL, size: CGSize(width: maxThumbnailDimensionsInPixels, height: maxThumbnailDimensionsInPixels))
+			if case .success(let image) = result, forceCache {
+				await self.writeToDiskCache(image: image, cacheKey: cacheKey)
+			}
+			return result
+		}
 
-		let ph = await remoteThumbnailDownloadLimiter.dispatch {
+		let result = await remoteThumbnailDownloadLimiter.dispatch {
 			dispatchPrecondition(condition: .notOnQueue(.main))
 
 			// If we are storing thumbnails in a folder, we may be able to fetch the thumbnail from a remote
-			if let entry = await self.persistentCache.entryFor(cacheKey: cacheKey), !entry.isDeleted() {
+			if localURL == nil, let entry = await self.persistentCache.entryFor(cacheKey: cacheKey), !entry.isDeleted() {
 				Log.info("Fetching remote thumbnail: \(entry.path())")
 				let result = await fetchImageThumbnail(URL(string: entry.onDemandURL())!, maxDimensionsInPixels: nil)
 				switch result {
@@ -636,11 +611,12 @@ enum PersistentCacheType {
 				}
 			}
 
-			// We need to generate the thumbnail from the remote original file
+			// ZIM archives have an embedded illustration, also readable locally.
 			if file.isZIM {
 				return await fetchZIMThumbnail(file)
 			}
-			switch strategy {
+			let url = URL(string: file.onDemandURL())!
+			switch file.thumbnailStrategy {
 			case .image:
 				return await fetchImageThumbnail(
 					url, maxDimensionsInPixels: maxThumbnailDimensionsInPixels)
@@ -650,16 +626,11 @@ enum PersistentCacheType {
 			}
 		}
 
-		// Save remote thumbnail to in-memory cache
-		if case .success(let image) = ph {
+		if case .success(let image) = result {
 			await self.setMemoryCacheOnly(image: image, cacheKey: cacheKey)
-
-			// Always write to disk cache: remote thumbnails are expensive to generate
-			Task.detached(priority: .background) {
-				await self.writeToDiskCache(image: image, cacheKey: cacheKey)
-			}
+			await self.writeToDiskCache(image: image, cacheKey: cacheKey)
 		}
-		return ph
+		return result
 	}
 }
 
