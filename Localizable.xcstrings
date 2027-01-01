@@ -49244,6 +49244,52 @@
         }
       }
     },
+    "Year-month (date and time in file name)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr-Monat (Datum und Uhrzeit im Dateinamen)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Año-mes (fecha y hora en el nombre del archivo)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anno-mese (data e ora nel nome file)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年 月（ファイル名に日時）"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaar-maand (datum en tijd in bestandsnaam)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рік-місяць (дата й час в імені файлу)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "年-月（文件名中包含日期和时间）"
+          }
+        }
+      }
+    },
     "Year-month/Type" : {
       "localizations" : {
         "de" : {
