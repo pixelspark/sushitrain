@@ -150,7 +150,6 @@ struct BrowserView: View {
 
 	#if os(macOS)
 		@State private var showIgnores = false
-		@State private var showStatusPopover = false
 		@State private var isSearching = false
 	#endif
 
@@ -393,18 +392,8 @@ struct BrowserView: View {
 		#if os(macOS)
 			// On iOS, this is done with .navigationTitle() and the sync status is shown in the view
 			ToolbarItem(placement: .navigation) {
-				let fsd = FolderStatusDescription(folder)
 				HStack(alignment: .center) {
-					Button(fsd.text, systemImage: fsd.systemImage) {
-						showStatusPopover = true
-					}
-					.animation(.spring(), value: fsd.systemImage)
-					.labelStyle(.iconOnly)
-					.foregroundStyle(fsd.color)
-					.accessibilityLabel(fsd.text)
-					.popover(isPresented: $showStatusPopover, arrowEdge: .bottom) {
-						FolderPopoverView(folder: folder)
-					}
+					FolderStatusButton(folder: folder)
 					Text(folderName).font(.headline).padding(.trailing, 20)
 				}
 			}
@@ -449,6 +438,30 @@ struct BrowserView: View {
 	}
 
 	#if os(macOS)
+		private struct FolderStatusButton: View {
+			@Environment(AppState.self) private var appState
+			@State private var showStatusPopover = false
+			let folder: SushitrainFolder
+
+			var body: some View {
+				// The Go folder doesn't publish status changes to SwiftUI.
+				let _ = appState.eventCounter
+				let status = FolderStatusDescription(folder)
+				Button {
+					showStatusPopover = true
+				} label: {
+					Image(systemName: status.systemImage)
+						.foregroundStyle(status.color)
+						.contentTransition(.symbolEffect(.replace))
+						.animation(.spring(), value: status.systemImage)
+				}
+				.accessibilityLabel(status.text)
+				.popover(isPresented: $showStatusPopover, arrowEdge: .bottom) {
+					FolderPopoverView(folder: folder)
+				}
+			}
+		}
+
 		@ViewBuilder private func ignoreSheetView() -> some View {
 			FolderIgnoreSettingsView(folder: folder)
 				.navigationTitle("Files to ignore")
