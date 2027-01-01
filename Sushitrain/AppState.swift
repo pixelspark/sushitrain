@@ -237,7 +237,14 @@ struct SyncState: Equatable {
 	fileprivate(set) var discoveredDevices: [String: [String]] = [:]
 	fileprivate(set) var resolvedListenAddresses = Set<String>()
 	fileprivate(set) var lastChanges: [SushitrainChange] = []
-	fileprivate(set) var currentNetworkPath: NWPath? = nil
+	enum NetworkWarning {
+		case disabled, offline, slow, limited
+	}
+
+	private(set) var networkWarning: NetworkWarning?
+	@ObservationIgnored private var currentNetworkPath: NWPath? {
+		didSet { updateNetworkWarning() }
+	}
 	private(set) var isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
 
 	private let documentsDirectory: URL
@@ -314,6 +321,7 @@ struct SyncState: Equatable {
 			Log.info("Power state change detected: isLowPowerModeEnabled=\(ProcessInfo.processInfo.isLowPowerModeEnabled)")
 			await MainActor.run {
 				self.isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
+				self.updateNetworkWarning()
 			}
 			// Update device suspension, it may change device state if userSettings.disableDevicesInLowPowerMode is enabled
 			await self.updateDeviceSuspension()
@@ -329,6 +337,7 @@ struct SyncState: Equatable {
 	// Called whenever changes are made to the user settings. Technically it is called before such a change, but in
 	// reality, new values will have been set already on userSettings.
 	private func onSettingsWillChange() {
+		updateNetworkWarning()
 		Log.info(
 			"App settings will change disableMetered=\(userSettings.disableDevicesOnMetered) disableCellular=\(userSettings.disableDevicesOnCellular)"
 		)
@@ -917,6 +926,31 @@ struct SyncState: Equatable {
 	func suspend(_ suspended: Bool) async {
 		self.isSuspended = suspended
 		await self.updateDeviceSuspension()
+	}
+
+	private func updateNetworkWarning() {
+		let warning: NetworkWarning?
+		if shouldDisableConnectivity {
+			warning = .disabled
+		}
+		else if let path = currentNetworkPath, path.status == .satisfied {
+			if #available(iOS 26, macOS 26, *), path.linkQuality == .minimal {
+				warning = .slow
+			}
+			else if #available(iOS 26, macOS 26, *), path.isUltraConstrained {
+				warning = .limited
+			}
+			else {
+				warning = path.isConstrained || path.isExpensive ? .limited : nil
+			}
+		}
+		else {
+			warning = currentNetworkPath?.status == .unsatisfied ? .offline : nil
+		}
+
+		withAnimation {
+			networkWarning = warning
+		}
 	}
 
 	// Whether the app should disable connectivity because of the network connection type in use and/or low power mode

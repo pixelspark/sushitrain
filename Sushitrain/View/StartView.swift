@@ -172,53 +172,28 @@ private struct OverallDownloadProgressView: View {
 }
 
 private struct NetworkStatusView: View {
-	@Environment(AppState.self) private var appState
-	// shouldDisableConnectivity reads this ObservableObject through AppState.
-	// Observe it directly so settings changes also refresh this view.
-	@ObservedObject var userSettings: AppUserSettings
-	@State private var showInfo: Bool = false
-
-	private var isSlowConnection: Bool {
-		if #available(iOS 26, macOS 26, *) {
-			return appState.currentNetworkPath?.linkQuality == .minimal
-		}
-		return false
-	}
-
-	private var isLimitedConnection: Bool {
-		guard let path = appState.currentNetworkPath else { return false }
-		if path.isConstrained || path.isExpensive { return true }
-		if #available(iOS 26, macOS 26, *) {
-			return path.isUltraConstrained
-		}
-		return false
-	}
+	let warning: AppState.NetworkWarning
+	@State private var showInfo = false
 
 	var body: some View {
 		Group {
-			if appState.shouldDisableConnectivity {
+			switch warning {
+			case .disabled:
 				Label("Network connectivity temporarily disabled", systemImage: "antenna.radiowaves.left.and.right")
-					.foregroundStyle(.orange)
+			case .offline:
+				Label("No internet connection available", systemImage: "antenna.radiowaves.left.and.right.slash")
+			case .slow:
+				Label("Slow internet connection", systemImage: "antenna.radiowaves.left.and.right")
+			case .limited:
+				Label("Limited internet connection", systemImage: "antenna.radiowaves.left.and.right")
 			}
-			else if let path = appState.currentNetworkPath {
-				if path.status == .satisfied {
-					if isSlowConnection {
-						Label("Slow internet connection", systemImage: "antenna.radiowaves.left.and.right").foregroundStyle(.orange)
-					}
-					else if isLimitedConnection {
-						Label("Limited internet connection", systemImage: "antenna.radiowaves.left.and.right").foregroundStyle(.orange)
-					}
-				}
-				else if path.status == .unsatisfied {
-					Label("No internet connection available", systemImage: "antenna.radiowaves.left.and.right.slash").foregroundStyle(
-						.red)
-				}
-			}
-		}.onTapGesture {
+		}
+		.foregroundStyle(warning == .offline ? .red : .orange)
+		.onTapGesture {
 			self.showInfo = true
 		}
 		.alert(isPresented: $showInfo) {
-			if appState.shouldDisableConnectivity {
+			if warning == .disabled {
 				Alert(
 					title: Text("Network connectivity temporarily disabled"),
 					message: Text(
@@ -406,7 +381,9 @@ struct StartView: View {
 					}
 				#endif
 
-				NetworkStatusView(userSettings: userSettings)
+				if let warning = appState.networkWarning {
+					NetworkStatusView(warning: warning)
+				}
 			}
 
 			Section {
