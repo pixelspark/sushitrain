@@ -220,6 +220,7 @@ struct SyncState: Equatable {
 	private(set) var appPersistentStatistics = AppPersistentStatistics()
 	private(set) var localDeviceID: String = ""
 	private(set) var eventCounter: Int = 0
+	fileprivate(set) var lastUploadProgress: ContinuousClock.Instant?
 	fileprivate(set) var folderScanRevisions: [String: Int] = [:]
 	private(set) var foldersWithExtraFiles: [String] = []
 	private(set) var startupState: AppStartupState = .notStarted
@@ -1227,6 +1228,9 @@ extension SushitrainDelegate: SushitrainClientDelegateProtocol {
 	func onEvent(_ event: String?) {
 		let appState = self.appState
 		DispatchQueue.main.async {
+			if event == "RemoteDownloadProgress" {
+				appState.lastUploadProgress = .now
+			}
 			appState.update()
 			appState.changePublisher.send()
 		}

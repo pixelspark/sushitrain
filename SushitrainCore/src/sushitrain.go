@@ -1158,6 +1158,45 @@ func (clt *Client) UploadProgressForPeerFolderPath(deviceID string, folderID str
 	return nil
 }
 
+// GetRemainingUploadProgress counts files still needed by active receivers,
+// including those that haven't started transferring yet.
+func (clt *Client) GetRemainingUploadProgress() *Progress {
+	var progress Progress
+	folders := clt.config.FolderList()
+	for _, id := range clt.UploadingToPeers().data {
+		peer := clt.PeerWithID(id)
+		for _, folder := range folders {
+			if folder.Paused || !folder.SharedWith(peer.deviceID) {
+				continue
+			}
+			need, err := clt.app.Internals.NeedSize(folder.ID, peer.deviceID)
+			if err != nil {
+				return nil
+			}
+			global, err := clt.app.Internals.GlobalSize(folder.ID)
+			if err != nil {
+				return nil
+			}
+
+			// NeedSize includes the full size of partially downloaded files.
+			remaining := need.Bytes
+			for _, path := range clt.UploadingFilesForPeerAndFolder(id, folder.ID).data {
+				if active := clt.UploadProgressForPeerFolderPath(id, folder.ID, path); active != nil {
+					remaining -= active.BytesDone
+				}
+			}
+			progress.FilesTotal += int64(need.Files)
+			progress.BytesTotal += global.Bytes
+			progress.BytesDone += global.Bytes - max(0, remaining)
+		}
+	}
+	if progress.BytesTotal == 0 || progress.FilesTotal == 0 {
+		return nil
+	}
+	progress.Percentage = float32(float64(progress.BytesDone) / float64(progress.BytesTotal))
+	return &progress
+}
+
 func (clt *Client) GetTotalUploadProgress() *Progress {
 	clt.mutex.Lock()
 	defer clt.mutex.Unlock()

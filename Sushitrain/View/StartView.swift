@@ -262,12 +262,14 @@ struct OverallStatusView: View {
 				else {
 					Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
 						.badge(Text(peerStatusText))
+						.contentTransition(.numericText())
 				}
 			}
 			else {
 				Label("Not connected", systemImage: "network.slash")
 					.badge(Text(self.peerStatusText))
 					.foregroundColor(.gray)
+					.contentTransition(.numericText())
 			}
 		}
 		.task(id: appState.eventCounter) {
@@ -283,10 +285,17 @@ struct OverallStatusView: View {
 	}
 
 	private func update() async {
-		self.isDownloading = self.appState.client.isDownloading()
-		self.isUploading = self.appState.client.isUploading()
-		self.connectedPeerCount = self.appState.client.connectedPeerCount()
-		self.peerCount = await self.appState.peers().count
+		let isDownloading = self.appState.client.isDownloading()
+		let isUploading = self.appState.client.isUploading()
+		let connectedPeerCount = self.appState.client.connectedPeerCount()
+		let peerCount = await self.appState.peers().count
+
+		withAnimation {
+			self.isDownloading = isDownloading
+			self.isUploading = isUploading
+			self.connectedPeerCount = connectedPeerCount
+			self.peerCount = peerCount
+		}
 	}
 }
 
@@ -294,36 +303,40 @@ private struct OverallUploadStatusView: View {
 	@Environment(AppState.self) private var appState
 
 	@State private var progress: SushitrainProgress? = nil
+	@State private var lastRefresh: ContinuousClock.Instant?
+	@State private var refreshing = false
 
 	var body: some View {
 		ZStack {
-			if let progress = progress {
-				ProgressView(value: progress.percentage, total: 1.0) {
-					Label(
-						"Sending \(progress.filesTotal) files...",
-						systemImage: "arrow.up"
-					)
-					.foregroundStyle(.green)
-					.symbolEffect(.pulse, value: progress.percentage)
-					.badge(localFormattedPercentage(Double(progress.percentage)))
-					.frame(maxWidth: .infinity)
-				}.tint(.green)
-			}
-			else {
-				Label("Sending files...", systemImage: "arrow.up")
-					.foregroundStyle(.green)
-					.frame(maxWidth: .infinity)
-			}
-		}.task {
-			await self.update()
+			ProgressView(value: progress?.percentage ?? 0, total: 1.0) {
+				Label(
+					progress == nil ? "Sending files..." : "Sending \(progress!.filesTotal) files...",
+					systemImage: "arrow.up"
+				)
+				.contentTransition(.numericText())
+				.foregroundStyle(.green)
+				.symbolEffect(.pulse, value: progress?.percentage ?? 0)
+				.badge(localFormattedPercentage(Double(progress?.percentage ?? 0)))
+				.frame(maxWidth: .infinity)
+			}.tint(.green)
 		}
-	}
+		.task(id: appState.lastUploadProgress) {
+			// Only query the index on recent upload events, at most once every five seconds.
+			guard let event = appState.lastUploadProgress, event.duration(to: .now) < .seconds(5), !refreshing else { return }
+			if let lastRefresh, lastRefresh.duration(to: event) < .seconds(5) { return }
 
-	private func update() async {
-		let client = appState.client
-		self.progress = await Task.detached {
-			return client.getTotalUploadProgress()
-		}.value
+			refreshing = true
+			lastRefresh = .now
+			let client = appState.client
+			let newProgress = await Task.detached {
+				client.getRemainingUploadProgress()
+			}.value
+
+			withAnimation {
+				progress = newProgress
+			}
+			refreshing = false
+		}
 	}
 }
 
