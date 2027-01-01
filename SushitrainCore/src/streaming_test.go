@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -55,8 +56,10 @@ func streamTestEntry(t *testing.T, count int) *Entry {
 		hash := []byte(fmt.Sprintf("%s/%d", t.Name(), i))
 		info.Blocks = append(info.Blocks, protocol.BlockInfo{Size: size, Offset: int64(i * size), Hash: hash})
 	}
-	cfg := config.Wrap("", config.New(protocol.EmptyDeviceID), protocol.EmptyDeviceID, events.NoopLogger)
-	return &Entry{Folder: &Folder{client: &Client{config: cfg, ctx: t.Context()}, FolderID: "test"}, info: info}
+	cfg := config.New(protocol.EmptyDeviceID)
+	cfg.Folders = []config.FolderConfiguration{{ID: "test", Path: t.TempDir(), FilesystemType: config.FilesystemTypeBasic}}
+	wrapper := config.Wrap("", cfg, protocol.EmptyDeviceID, events.NoopLogger)
+	return &Entry{Folder: &Folder{client: &Client{config: wrapper, ctx: t.Context()}, FolderID: "test"}, info: info}
 }
 
 func testStream(t *testing.T, entry *Entry, source blockSource) *filePuller {
@@ -286,6 +289,56 @@ func TestPlaybackURLPrefetch(t *testing.T) {
 		if q.Get("prefetch") != tc.prefetch || q.Has("playback") {
 			t.Errorf("%s: unexpected prefetch or playback parameter", tc.name)
 		}
+	}
+}
+
+func TestLocalReadsAndPeerFallback(t *testing.T) {
+	entry := streamTestEntry(t, 1)
+	entry.info.Name = "café.mov"
+	path, err := entry.LocalNativePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.Repeat([]byte{42}, int(entry.Size())), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var requests atomic.Int32
+	source := scheduledPeers{fetch: func(context.Context, protocol.DeviceID, int) error {
+		requests.Add(1)
+		return nil
+	}}
+	readRange := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/file", nil)
+		r.Header.Set("Range", "bytes=0-1")
+		w := httptest.NewRecorder()
+		p := &filePuller{ctx: r.Context(), entry: entry, source: source}
+		p.serveHTTP(w, r, false, nil)
+		return w
+	}
+	if w := readRange(); w.Code != http.StatusPartialContent || !bytes.Equal(w.Body.Bytes(), []byte{42, 42}) {
+		t.Fatalf("local range: status %d, body %v", w.Code, w.Body.Bytes())
+	}
+	p := &filePuller{ctx: t.Context(), entry: entry, source: source}
+	buf := make([]byte, 2)
+	if _, err := p.ReadAt(buf, 0); err != nil || !bytes.Equal(buf, []byte{42, 42}) {
+		t.Fatalf("local archive read: %v, %v", buf, err)
+	}
+
+	// A non-directory parent forces a lookup error even with full permissions.
+	entry.info.Name += "/child.jpg"
+	if w := readRange(); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("failed local range: status %d", w.Code)
+	}
+	if _, err := p.ReadAt(buf, 0); err == nil {
+		t.Fatal("expected local archive read error")
+	}
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("requested %d peer blocks for local files or failed lookups", got)
+	}
+
+	entry.info.Name = "missing.jpg"
+	if w := readRange(); w.Code != http.StatusPartialContent || requests.Load() != 1 {
+		t.Fatalf("remote range: status %d, requests %d", w.Code, requests.Load())
 	}
 }
 

@@ -28,6 +28,7 @@ import (
 	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"github.com/syncthing/syncthing/lib/fs"
 	"github.com/syncthing/syncthing/lib/model"
+	"github.com/syncthing/syncthing/lib/osutil"
 	"github.com/syncthing/syncthing/lib/protocol"
 )
 
@@ -160,20 +161,35 @@ func (e *Entry) reader(ctx context.Context) *filePuller {
 	return &filePuller{ctx: ctx, entry: e, source: e.Folder.client.app.Internals}
 }
 
-func (e *Entry) openLocal() fs.File {
-	cfg := e.Folder.folderConfiguration()
-	if cfg == nil {
-		return nil
-	}
-	file, err := cfg.Filesystem().Open(e.Path())
+// openLocal returns (nil, nil) when the indexed version needs to be fetched
+// from peers. Errors accessing a native file must not trigger a download.
+func (e *Entry) openLocal() (fs.File, error) {
+	ffs, err := e.Folder.filesystem()
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	if info, err := file.Stat(); err != nil || info.Size() != e.Size() {
+	name := e.Path()
+	native := ffs.Type() == fs.FilesystemTypeBasic
+	if native {
+		name = osutil.NativeFilename(name)
+	}
+	file, err := ffs.Open(name)
+	if err != nil {
+		if !native || fs.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
 		file.Close()
-		return nil
+		return nil, err
 	}
-	return file
+	if info.Size() != e.Size() {
+		file.Close()
+		return nil, nil
+	}
+	return file, nil
 }
 
 func (p *filePuller) ReadAt(buf []byte, off int64) (int, error) {
@@ -190,7 +206,11 @@ func (p *filePuller) ReadAt(buf []byte, off int64) (int, error) {
 		return 0, io.EOF
 	}
 	if p.stream == nil {
-		if file := p.entry.openLocal(); file != nil {
+		file, err := p.entry.openLocal()
+		if err != nil {
+			return 0, err
+		}
+		if file != nil {
 			defer file.Close()
 			return file.ReadAt(buf, off)
 		}
@@ -242,7 +262,12 @@ func (p *filePuller) serveHTTP(w http.ResponseWriter, r *http.Request, prefetch 
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if file := e.openLocal(); file != nil {
+	file, err := e.openLocal()
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if file != nil {
 		defer file.Close()
 		http.ServeContent(w, r, e.Path(), e.info.ModTime(), file)
 		return
