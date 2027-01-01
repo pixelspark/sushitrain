@@ -1578,7 +1578,7 @@ func (clt *Client) SetStunAddresses(addrs *ListOfStrings) error {
 func (clt *Client) IsDiskSpaceSufficient() bool {
 	if minFree := clt.config.Options().MinHomeDiskFree; minFree.Value > 0 {
 		dbPath := locations.Get(locations.Database)
-		if usage, err := fs.NewFilesystem(fs.FilesystemTypeBasic, dbPath).Usage("."); err == nil {
+		if usage, err := fs.NewFilesystem(fs.FilesystemTypeBasic, dbPath).Usage(); err == nil {
 			if err = config.CheckFreeSpace(minFree, usage); err != nil {
 				return false
 			}
@@ -1800,7 +1800,7 @@ func (clt *Client) SetNetworkTrafficLowPriority(lowPrio bool) error {
 /** Returns the free disk space on the volume where the database is stored */
 func GetFreeDiskSpaceMegaBytes() int {
 	dbPath := locations.Get(locations.Database)
-	if usage, err := fs.NewFilesystem(fs.FilesystemTypeBasic, dbPath).Usage("."); err == nil {
+	if usage, err := fs.NewFilesystem(fs.FilesystemTypeBasic, dbPath).Usage(); err == nil {
 		return int(usage.Free / 1024 / 1024)
 	}
 	return 0
@@ -1809,7 +1809,7 @@ func GetFreeDiskSpaceMegaBytes() int {
 /** Returns the total size of the volume where the database is stored */
 func GetTotalDiskSpaceMegaBytes() int {
 	dbPath := locations.Get(locations.Database)
-	if usage, err := fs.NewFilesystem(fs.FilesystemTypeBasic, dbPath).Usage("."); err == nil {
+	if usage, err := fs.NewFilesystem(fs.FilesystemTypeBasic, dbPath).Usage(); err == nil {
 		return int(usage.Total / 1024 / 1024)
 	}
 	return 0

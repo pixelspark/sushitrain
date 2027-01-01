@@ -188,7 +188,7 @@ func (p *customFilesystem) Stat(name string) (fs.FileInfo, error) {
 	return item, nil
 }
 
-func (p *customFilesystem) Usage(name string) (fs.Usage, error) {
+func (p *customFilesystem) Usage() (fs.Usage, error) {
 	return fs.Usage{
 		Free:  0,
 		Total: 1,
