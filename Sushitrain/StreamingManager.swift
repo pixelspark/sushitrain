@@ -42,7 +42,7 @@ class StreamingManager {
 			self.count += 1
 			return self.count == 1
 		}
-		
+
 		if shouldSignal {
 			// Signal the start of (first) streaming activity
 			self.changePublisher.send(true)
