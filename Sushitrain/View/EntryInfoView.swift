@@ -977,24 +977,28 @@ private struct StreamingURLView: View {
 			.formStyle(.grouped)
 		#endif
 		.task {
-			self.url = entry.onDemandURL()
+			self.url = entry.playbackURL()
 		}
 	}
 
 	private func streamWithVLC() {
+		// The streaming server can change ports while the sheet is open.
+		let streamURL = entry.playbackURL()
+		guard !streamURL.isEmpty else { return }
 		#if os(iOS)
-			UIApplication.shared.open(vlcURL, options: [:], completionHandler: nil)
+			UIApplication.shared.open(vlcStreamingURL(for: streamURL), options: [:], completionHandler: nil)
 		#else
-			if let vlcAppURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.videolan.vlc") {
-				NSWorkspace.shared.open(
-					[URL(string: self.url)!], withApplicationAt: vlcAppURL, configuration: NSWorkspace.OpenConfiguration())
+			if let url = URL(string: streamURL),
+				let vlcAppURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.videolan.vlc")
+			{
+				NSWorkspace.shared.open([url], withApplicationAt: vlcAppURL, configuration: NSWorkspace.OpenConfiguration())
 			}
 		#endif
 	}
 
 	private var hasVLC: Bool {
 		#if os(iOS)
-			UIApplication.shared.canOpenURL(self.vlcURL)
+			UIApplication.shared.canOpenURL(vlcStreamingURL(for: self.url))
 		#else
 			return NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.videolan.vlc") != nil
 		#endif
@@ -1006,10 +1010,6 @@ private struct StreamingURLView: View {
 		#else
 			return true
 		#endif
-	}
-
-	private var vlcURL: URL {
-		return vlcStreamingURL(for: self.url)
 	}
 }
 

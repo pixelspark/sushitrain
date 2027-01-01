@@ -265,6 +265,30 @@ func TestPullStopsOutstandingWorkers(t *testing.T) {
 	}
 }
 
+func TestPlaybackURLPrefetch(t *testing.T) {
+	entry := streamTestEntry(t, 2)
+	client := entry.Folder.client
+	if err := client.RestartStreamingServer(); err != nil {
+		t.Fatal(err)
+	}
+	defer client.streaming.listener.Close()
+
+	video := entry.PlaybackURL()
+	thumbnail := entry.OnDemandURL()
+	entry.info.Name = "song.mp3"
+	for _, tc := range []struct{ name, url, prefetch string }{
+		{"video playback", video, "1"},
+		{"video thumbnail", thumbnail, ""},
+		{"audio playback", entry.PlaybackURL(), ""},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.url, nil)
+		q := r.URL.Query()
+		if q.Get("prefetch") != tc.prefetch || q.Has("playback") {
+			t.Errorf("%s: unexpected prefetch or playback parameter", tc.name)
+		}
+	}
+}
+
 func TestHTTPStreamAcceptedRanges(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, header, ifRange, ifNone string
@@ -309,7 +333,7 @@ func TestHTTPStreamAcceptedRanges(t *testing.T) {
 				}}
 				p := &filePuller{ctx: r.Context(), entry: entry, source: source}
 				var sent int64
-				p.serveHTTP(w, r, func(n int64) { sent += n })
+				p.serveHTTP(w, r, true, func(n int64) { sent += n })
 				synctest.Wait()
 				if len(tc.blocks) == 0 && sent != 0 {
 					t.Errorf("counted %d bytes for empty or rejected range", sent)
@@ -317,6 +341,50 @@ func TestHTTPStreamAcceptedRanges(t *testing.T) {
 				slices.Sort(got)
 				if w.Code != tc.status || !slices.Equal(got, tc.blocks) {
 					t.Fatalf("status=%d blocks=%v, want %d/%v", w.Code, got, tc.status, tc.blocks)
+				}
+			})
+		})
+	}
+}
+
+func TestHTTPReadsWithoutPrefetch(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, header string
+		prefetch           bool
+		wantBytes          int
+	}{
+		{"video thumbnail", "clip.mov", "bytes=0-1", false, 2},
+		{"video download", "clip.mov", "", false, 4 * protocol.MinBlockSize},
+		{"audio probe", "song.mp3", "bytes=0-1", true, 2},
+		{"audio playback", "song.mp3", "bytes=0-", true, 4 * protocol.MinBlockSize},
+		{"document preview", "file.pdf", "bytes=0-1", false, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				entry := streamTestEntry(t, 4)
+				entry.info.Name = tc.file
+				var calls atomic.Int32
+				source := scheduledPeers{fetch: func(context.Context, protocol.DeviceID, int) error {
+					calls.Add(1)
+					return nil
+				}}
+				r := httptest.NewRequest(http.MethodGet, "/file", nil)
+				r.Header.Set("Range", tc.header)
+				w := httptest.NewRecorder()
+				p := &filePuller{ctx: r.Context(), entry: entry, source: source}
+				var sent int64
+				p.serveHTTP(w, r, tc.prefetch, func(n int64) {
+					if sent == 0 {
+						// Let any speculative downloads run before the next Read.
+						synctest.Wait()
+						if got := calls.Load(); got != 1 {
+							t.Errorf("fetched %d blocks for the first read, want 1", got)
+						}
+					}
+					sent += n
+				})
+				if sent != int64(tc.wantBytes) || w.Body.Len() != tc.wantBytes {
+					t.Fatalf("sent %d bytes, body length %d, want %d", sent, w.Body.Len(), tc.wantBytes)
 				}
 			})
 		})
@@ -345,7 +413,7 @@ func TestHTTPStreamPipeline(t *testing.T) {
 		start := time.Now()
 		var sent int64
 		p := &filePuller{ctx: r.Context(), entry: entry, source: peer}
-		p.serveHTTP(w, r, func(n int64) {
+		p.serveHTTP(w, r, true, func(n int64) {
 			sent += n
 		})
 		if elapsed := time.Since(start); elapsed != 600*time.Millisecond || calls.Load() != 24 {
@@ -440,7 +508,7 @@ func TestStreamSharedLimits(t *testing.T) {
 					r.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", first*protocol.MinBlockSize, last*protocol.MinBlockSize-1))
 					w := httptest.NewRecorder()
 					p := &filePuller{ctx: ctx, entry: &file, source: source}
-					wg.Go(func() { p.serveHTTP(w, r, nil) })
+					wg.Go(func() { p.serveHTTP(w, r, true, nil) })
 					synctest.Wait()
 				}
 				start("clip.mov", 0, 16, 1)
@@ -565,7 +633,7 @@ func TestPrefetchLifetime(t *testing.T) {
 		r := httptest.NewRequestWithContext(request, http.MethodGet, "/file", nil)
 		r.Header.Set("Range", "bytes=0-1")
 		p := &filePuller{ctx: request, entry: entry, source: source}
-		p.serveHTTP(httptest.NewRecorder(), r, nil)
+		p.serveHTTP(httptest.NewRecorder(), r, true, nil)
 		cancel()
 		synctest.Wait()
 		if !active.Load() {

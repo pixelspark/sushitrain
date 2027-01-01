@@ -73,6 +73,16 @@ func (c *Client) RestartStreamingServer() error {
 }
 
 func (e *Entry) OnDemandURL() string {
+	return e.fileURL(false)
+}
+
+// PlaybackURL opts video players into prefetching, including their initial probes.
+// Thumbnails and downloads use OnDemandURL even for video files.
+func (e *Entry) PlaybackURL() string {
+	return e.fileURL(strings.HasPrefix(e.MIMEType(), "video/"))
+}
+
+func (e *Entry) fileURL(prefetch bool) string {
 	s := &e.Folder.client.streaming
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -81,6 +91,9 @@ func (e *Entry) OnDemandURL() string {
 	}
 	u := url.URL{Scheme: "http", Host: fmt.Sprintf("localhost:%d", s.listener.Addr().(*net.TCPAddr).Port), Path: "/file"}
 	q := url.Values{"folder": {e.Folder.FolderID}, "path": {e.Path()}}
+	if prefetch {
+		q.Set("prefetch", "1")
+	}
 	signature := ed25519.Sign(s.privateKey, []byte(u.RawPath+"/"+q.Encode()))
 	q.Set("signature", base64.StdEncoding.EncodeToString(signature))
 	u.RawQuery = q.Encode()
@@ -112,7 +125,7 @@ func (c *Client) serveFile(w http.ResponseWriter, r *http.Request) {
 
 	start := time.Now()
 	var sent int64
-	entry.reader(r.Context()).serveHTTP(w, r, func(n int64) {
+	entry.reader(r.Context()).serveHTTP(w, r, q.Get("prefetch") == "1", func(n int64) {
 		if c.Delegate != nil {
 			c.Delegate.OnStreamChunk(n)
 		}
@@ -127,7 +140,7 @@ func (c *Client) serveFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // Entry readers support concurrent random access for archives, ordered writes
-// for downloads, and a persistent read-ahead window for HTTP responses.
+// for downloads, and a persistent read-ahead window for video playback.
 type filePuller struct {
 	ctx     context.Context
 	entry   *Entry
@@ -218,9 +231,10 @@ func (p *filePuller) writeTo(w io.Writer) error {
 	return nil
 }
 
-func (p *filePuller) serveHTTP(w http.ResponseWriter, r *http.Request, onBytes func(int64)) {
+func (p *filePuller) serveHTTP(w http.ResponseWriter, r *http.Request, prefetch bool, onBytes func(int64)) {
 	e := p.entry
-	w.Header().Set("Content-Type", cmp.Or(e.MIMEType(), "application/octet-stream"))
+	contentType := cmp.Or(e.MIMEType(), "application/octet-stream")
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	w.Header().Set("Pragma", "no-cache")
 	w.Header().Set("Expires", "0")
@@ -238,20 +252,25 @@ func (p *filePuller) serveHTTP(w http.ResponseWriter, r *http.Request, onBytes f
 	defer p.stream.close()
 	reader := &streamReader{filePuller: p}
 	defer reader.stopPipeline()
-	writer := &streamResponse{ResponseWriter: w, request: r, reader: reader, onBytes: func(n int64) {
-		p.stream.file.delivered.Add(n)
-		if onBytes != nil {
-			onBytes(n)
-		}
-	}}
+	writer := &streamResponse{
+		ResponseWriter: w, request: r, reader: reader,
+		prefetch: prefetch && strings.HasPrefix(contentType, "video/"),
+		onBytes: func(n int64) {
+			p.stream.file.delivered.Add(n)
+			if onBytes != nil {
+				onBytes(n)
+			}
+		},
+	}
 	http.ServeContent(writer, r, e.Path(), e.info.ModTime(), reader)
 }
 
 type streamResponse struct {
 	http.ResponseWriter
-	request *http.Request
-	reader  *streamReader
-	onBytes func(int64)
+	request  *http.Request
+	reader   *streamReader
+	prefetch bool
+	onBytes  func(int64)
 }
 
 func (w *streamResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -273,7 +292,7 @@ func (w *streamResponse) WriteHeader(status int) {
 		return
 	}
 	r := w.request
-	if r.Method != http.MethodGet || r.Context().Err() != nil {
+	if !w.prefetch || r.Method != http.MethodGet || r.Context().Err() != nil {
 		return
 	}
 	reader := w.reader
@@ -375,7 +394,7 @@ func (r *streamReader) Read(buf []byte) (int, error) {
 		r.stopPipeline()
 		return 0, err
 	}
-	if r.endBlock == 0 { // Multipart or large blocks, no read-ahead.
+	if r.endBlock == 0 { // On-demand reads, multipart ranges or large blocks.
 		n, err := r.ReadAt(buf, r.offset)
 		r.offset += int64(n)
 		return n, err

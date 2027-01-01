@@ -252,7 +252,7 @@ func (srv *FolderServer) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stEntry.reader(r.Context()).serveHTTP(w, r, nil)
+	stEntry.reader(r.Context()).serveHTTP(w, r, false, nil)
 }
 
 func (srv *FolderServer) port() int {

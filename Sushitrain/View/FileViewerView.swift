@@ -421,7 +421,7 @@ private struct FileMediaPlayer: View {
 		}
 	}
 
-	// Use the same signed localhost URL and shared peer limits as the player.
+	// Downloads share the player's peer limits but don't need playback read-ahead.
 	private func download(_ remote: URL, file: SushitrainEntry) async throws -> URL {
 		let (location, response) = try await URLSession.shared.download(from: remote)
 		try Task.checkCancellation()
@@ -449,7 +449,8 @@ private struct FileMediaPlayer: View {
 		canStart = false
 
 		do {
-			guard var url = file.localNativeFileURL ?? URL(string: file.onDemandURL()) else { throw URLError(.badURL) }
+			guard var url = file.localNativeFileURL ?? URL(string: downloadFirst ? file.onDemandURL() : file.playbackURL())
+			else { throw URLError(.badURL) }
 			waiting = !url.isFileURL
 			if downloadFirst && !url.isFileURL {
 				url = try await download(url, file: file)
