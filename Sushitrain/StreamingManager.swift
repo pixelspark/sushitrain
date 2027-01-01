@@ -38,22 +38,25 @@ class StreamingManager {
 	}
 
 	private func start() {
-		self.lock.withLock {
+		let shouldSignal = self.lock.withLock {
 			self.count += 1
-			if self.count == 1 {
-				// Signal the start of (first) streaming activity
-				self.changePublisher.send(true)
-			}
+			return self.count == 1
+		}
+		
+		if shouldSignal {
+			// Signal the start of (first) streaming activity
+			self.changePublisher.send(true)
 		}
 	}
 
 	private func stop() {
-		self.lock.withLock {
+		let shouldSignal = self.lock.withLock {
 			self.count -= 1
-			if self.count == 0 {
-				// Signal the end of the (last) streaming activity
-				self.changePublisher.send(false)
-			}
+			return self.count == 0
+		}
+		if shouldSignal {
+			// Signal the end of the (last) streaming activity
+			self.changePublisher.send(false)
 		}
 	}
 }
