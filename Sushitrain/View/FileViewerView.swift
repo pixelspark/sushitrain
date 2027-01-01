@@ -21,7 +21,6 @@ struct FileViewerView: View {
 	#endif
 
 	#if os(macOS)
-		@State private var selfIndex: Int? = nil
 		@Environment(\.openWindow) private var openWindow
 	#endif
 
@@ -89,28 +88,11 @@ struct FileViewerView: View {
 						.toolbar {
 							self.toolbarContent(file: file)
 						}
-				}
-			}
-			.onAppear {
-				if let file = self.file {
-					self.selfIndex = self.siblings?.firstIndex {
-						$0.id == file.id
-					}
+						.modifier(SiblingNavigation(placement: .automatic, entry: file, siblings: siblings) { self.file = $0 })
 				}
 			}
 			.presentationSizing(.fitted)
 			.frame(minWidth: 640, minHeight: 480)
-		}
-
-		private func next(_ offset: Int) {
-			if let siblings = siblings, let file = self.file, let idx = self.siblings?.firstIndex(where: { $0.id == file.id }) {
-				let newIndex = idx + offset
-				if newIndex >= 0 && newIndex < siblings.count {
-					let newFile = siblings[newIndex]
-					self.file = newFile
-					selfIndex = siblings.firstIndex(of: newFile)
-				}
-			}
 		}
 	#endif
 
@@ -141,24 +123,6 @@ struct FileViewerView: View {
 			#endif
 		}
 
-		#if os(macOS)
-			if let siblings = siblings, let selfIndex = selfIndex {
-				ToolbarItemGroup(placement: .automatic) {
-					Button("Previous", systemImage: "chevron.up") {
-						next(-1)
-					}
-					.disabled(selfIndex < 1)
-					.keyboardShortcut(KeyEquivalent.upArrow)
-
-					Button("Next", systemImage: "chevron.down") {
-						next(1)
-					}
-					.disabled(selfIndex >= siblings.count - 1)
-					.keyboardShortcut(KeyEquivalent.downArrow)
-				}
-			}
-		#endif
-
 		if let playback = activePlayback, playback.waiting, playback.playbackError == nil {
 			#if os(macOS)
 				ToolbarItem(placement: .automatic) {
@@ -168,6 +132,54 @@ struct FileViewerView: View {
 				ToolbarItem(placement: .topBarTrailing) { BufferingButton(playback: playback) }
 			#endif
 		}
+	}
+}
+
+struct SiblingNavigation: ViewModifier {
+	let placement: ToolbarItemPlacement
+	let entry: SushitrainEntry
+	let siblings: [SushitrainEntry]?
+	let select: (SushitrainEntry) -> Void
+
+	// macOS can retain a shortcut's action across toolbar updates. Read its target from live state.
+	@State private var neighbors: (previous: SushitrainEntry?, next: SushitrainEntry?)?
+
+	func body(content: Content) -> some View {
+		content
+			.onChange(of: entry, initial: true) { updateNeighbors() }
+			.onChange(of: siblings) { updateNeighbors() }
+			.toolbar {
+				if neighbors != nil {
+					ToolbarItemGroup(placement: placement) {
+						Button("Previous", systemImage: "chevron.up") {
+							if let previous = neighbors?.previous { select(previous) }
+						}
+						.disabled(neighbors?.previous == nil)
+						.keyboardShortcut(.upArrow)
+
+						Button("Next", systemImage: "chevron.down") {
+							if let next = neighbors?.next { select(next) }
+						}
+						.disabled(neighbors?.next == nil)
+						.keyboardShortcut(.downArrow)
+					}
+				}
+			}
+	}
+
+	private func updateNeighbors() {
+		// A folder refresh can replace the entry objects while a preview is open.
+		let id = entry.id
+		guard let siblings,
+			let index = siblings.firstIndex(where: { $0 === entry }) ?? siblings.firstIndex(where: { $0.id == id })
+		else {
+			neighbors = nil
+			return
+		}
+		neighbors = (
+			previous: index > 0 ? siblings[index - 1] : nil,
+			next: index + 1 < siblings.count ? siblings[index + 1] : nil
+		)
 	}
 }
 

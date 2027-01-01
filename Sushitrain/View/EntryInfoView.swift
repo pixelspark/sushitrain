@@ -21,7 +21,6 @@ struct EntryInfoView: View {
 	@State private var showCopyStreamingURL: Bool = false
 	@State private var showRemoveConfirmation = false
 	@State private var showDownloader: EntryDownloaderView.AfterDownloadAction? = nil
-	@State private var selfIndex: Int? = nil
 	@State private var fullyAvailableOnDevices: [SushitrainPeer]? = nil
 	@State private var availabilityError: Error? = nil
 	@State private var selectionError: ErrorMessage? = nil
@@ -194,18 +193,8 @@ struct EntryInfoView: View {
 				EncryptionView(entry: self.entry)
 			}
 
+			.modifier(SiblingNavigation(placement: .navigation, entry: entry, siblings: siblings) { entry = $0 })
 			.toolbar {
-				// Next/previous buttons
-				if let selfIndex = selfIndex, let siblings = siblings {
-					ToolbarItemGroup(placement: .navigation) {
-						Button("Previous", systemImage: "chevron.up") { next(-1) }.keyboardShortcut(KeyEquivalent.upArrow)  // Cmd-up
-							.disabled(selfIndex < 1)
-
-						Button("Next", systemImage: "chevron.down") { next(1) }.keyboardShortcut(KeyEquivalent.downArrow)  // Cmd-down
-							.disabled(selfIndex >= siblings.count - 1)
-					}
-				}
-
 				#if os(macOS)
 					ToolbarItemGroup(placement: .primaryAction) {
 						self.shareButton()
@@ -236,10 +225,6 @@ struct EntryInfoView: View {
 						self.shareButton()
 					}
 				#endif
-			}
-
-			.onAppear {
-				selfIndex = self.siblings?.firstIndex(of: entry)
 			}
 
 			.task(id: appState.eventCounter) {
@@ -768,18 +753,6 @@ struct EntryInfoView: View {
 		}
 		catch {
 			Log.warn("Could not fetch conflicts for file \(file.path()): \(error.localizedDescription)")
-		}
-	}
-
-	private func next(_ offset: Int) {
-		if let siblings = siblings {
-			if let idx = siblings.firstIndex(of: self.entry) {
-				let newIndex = idx + offset
-				if newIndex >= 0 && newIndex < siblings.count {
-					entry = siblings[newIndex]
-					selfIndex = self.siblings?.firstIndex(of: entry)
-				}
-			}
 		}
 	}
 }
