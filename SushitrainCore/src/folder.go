@@ -733,6 +733,16 @@ func (fld *Folder) loadIgnores() (*ignore.Matcher, error) {
 	return loadIgnoreMatcher(cfg.Filesystem(), &fld.cachedIgnore)
 }
 
+// Reads the ignore file without using the cache, which is shared with callers that do not hold the selection lock. Use this
+// for changing the ignore file.
+func (fld *Folder) readIgnores() (*ignore.Matcher, error) {
+	ffs, err := fld.filesystem()
+	if err != nil {
+		return nil, err
+	}
+	return loadIgnoreMatcher(ffs, &CachedIgnore{})
+}
+
 func loadIgnoreMatcher(ffs fs.Filesystem, cache *CachedIgnore) (*ignore.Matcher, error) {
 	stat, statErr := ffs.Lstat(ignoreFileName)
 	if statErr != nil && !fs.IsNotExist(statErr) {
@@ -977,7 +987,6 @@ func deleteEmptyParentDirectories(ffs fs.Filesystem, path string) {
 }
 
 func (fld *Folder) RemoveSuperfluousSelectionEntries() error {
-	fld.cachedIgnore.matcher = nil // Purge our cache
 	state, err := fld.State()
 	if err != nil {
 		return err
@@ -985,47 +994,152 @@ func (fld *Folder) RemoveSuperfluousSelectionEntries() error {
 	if state != "idle" && state != "syncing" {
 		return errors.New("cannot remove superfluous selection entries when not idle or syncing")
 	}
+	return fld.removeSuperfluousSelectionEntries()
+}
 
-	// Load ignores from file
-	ignores, err := fld.loadIgnores()
+// Removes the selection of deleted items (see isSelectionSuperfluous and withoutPendingDeletions). The ignore file is only
+// written when there is something to remove, because writing it always triggers a scan. Unlike changes made by the user,
+// this can also be done while the folder is scanning: the write is atomic and Syncthing schedules another scan.
+func (fld *Folder) removeSuperfluousSelectionEntries() error {
+	ffs, err := fld.filesystem()
+	if err != nil {
+		return err
+	}
+	selection, err := fld.readSelectiveSelection()
 	if err != nil {
 		return err
 	}
 
-	selection := newSelection(ignores.Lines())
-	if !selection.isSelectiveIgnore() {
-		return errors.New("folder is not a selective folder")
+	// Find out which selection entries we do not need. This can take a while, so do not block selection changes yet.
+	superfluous := fld.superfluousSelections(ffs, selection.selectedPaths())
+	superfluous, err = fld.withoutPendingDeletions(superfluous)
+	if err != nil {
+		return err
+	}
+	if len(superfluous) == 0 {
+		return nil
 	}
 
-	fc := fld.folderConfiguration()
-	if fc == nil {
-		return errors.New("invalid folder state")
+	lock := fld.client.selectionLock(fld.FolderID)
+	lock.Lock()
+	defer lock.Unlock()
+
+	// The folder may have been paused or removed in the meantime
+	state, err := fld.State()
+	if err != nil {
+		return err
+	}
+	if state == "" {
+		return errors.New("cannot remove superfluous selection entries when the folder is not running")
 	}
 
-	ffs := fc.Filesystem()
-
-	// Enumerate selection entries, find out if we need them
-	selection.filterSelectedPaths(func(path string) bool {
-		superfluous, err := isSelectionSuperfluous(ffs, path, func(path string) (protocol.FileInfo, bool, error) {
-			return fld.client.app.Internals.GlobalFileInfo(fld.FolderID, path)
-		})
-		if err != nil {
-			slog.Warn("cannot determine whether selection is superfluous, keeping it", "path", path, "cause", err)
-			return true
-		}
-		if superfluous {
-			slog.Info("removing selection of item deleted on other devices", "path", path)
-		}
-		return !superfluous
+	// The selection and the items themselves may have changed as well
+	selection, err = fld.readSelectiveSelection()
+	if err != nil {
+		return err
+	}
+	superfluous = fld.superfluousSelections(ffs, superfluous)
+	removed := selection.filterSelectedPaths(func(path string) bool {
+		return !slices.Contains(superfluous, path)
 	})
+	if removed == 0 {
+		return nil
+	}
+
+	slog.Info("removing selection of deleted items", "folder", fld.FolderID, "paths", superfluous)
 
 	// Save new ignores (this triggers a reload of ignores and eventually a scan)
 	err = fld.client.app.Internals.SetIgnores(fld.FolderID, selection.patterns())
 	if err != nil {
 		return err
 	}
-
+	fld.cachedIgnore.matcher = nil // Purge our cache
 	return nil
+}
+
+// Reads the current selection from the ignore file. Returns an error when the folder is not selective.
+func (fld *Folder) readSelectiveSelection() (*selection, error) {
+	ignores, err := fld.readIgnores()
+	if err != nil {
+		return nil, err
+	}
+	selection := newSelection(ignores.Lines())
+	if !selection.isSelectiveIgnore() {
+		return nil, errors.New("folder is not a selective folder")
+	}
+	return selection, nil
+}
+
+// Returns those of the selected `paths` for which isSelectionSuperfluous holds. When in doubt, a path is left out.
+func (fld *Folder) superfluousSelections(ffs fs.Filesystem, paths []string) []string {
+	return Filter(paths, func(path string) bool {
+		superfluous, err := isSelectionSuperfluous(ffs, path, func(path string) (protocol.FileInfo, bool, error) {
+			return fld.client.app.Internals.GlobalFileInfo(fld.FolderID, path)
+		})
+		if err != nil {
+			slog.Warn("cannot determine whether selection is superfluous, keeping it", "path", path, "cause", err)
+			return false
+		}
+		return superfluous
+	})
+}
+
+// Returns `paths` without the items whose deletion still has to reach another device. Deselecting an item makes
+// Syncthing ignore it, and it then no longer announces the deletion as valid: a device that did not receive the deletion
+// yet would keep its copy, which could then even become the global version again.
+func (fld *Folder) withoutPendingDeletions(paths []string) ([]string, error) {
+	devIDs, err := fld.sharedWith()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, devID := range devIDs {
+		if devID == fld.client.deviceID() {
+			continue
+		}
+
+		// Listing the needed files is expensive when a device needs many, so first check if it needs any deletions
+		if len(paths) == 0 {
+			break
+		}
+		need, err := fld.client.app.Internals.NeedSize(fld.FolderID, devID)
+		if err != nil {
+			return nil, err
+		}
+		if need.Deleted == 0 {
+			continue
+		}
+
+		// Do not use pages here: when the device is syncing in the meantime, items move between pages and could be missed
+		needed, err := fld.client.app.Internals.RemoteNeedFolderFiles(fld.FolderID, devID, 1, 0)
+		if err != nil {
+			return nil, err
+		}
+		paths = withoutNeededItems(paths, Map(needed, func(fi protocol.FileInfo) string {
+			return fi.FileName()
+		}))
+	}
+	return paths, nil
+}
+
+// Returns the `paths` that are not in `needed` and are not a parent directory of an item in `needed`.
+func withoutNeededItems(paths []string, needed []string) []string {
+	// The database returns names in the native Unicode form, which can differ from the one in the ignore file
+	neededOrParent := make(map[string]struct{})
+	for _, name := range needed {
+		name = filepath.ToSlash(osutil.NormalizedFilename(name))
+		for ; name != "." && name != "/"; name = path.Dir(name) {
+			if _, ok := neededOrParent[name]; ok {
+				break // Parents were added before
+			}
+			neededOrParent[name] = struct{}{}
+		}
+	}
+
+	return Filter(paths, func(path string) bool {
+		_, ok := neededOrParent[filepath.ToSlash(osutil.NormalizedFilename(path))]
+		return !ok
+	})
 }
 
 // Returns whether the selection of `path` can be removed: only when the item was deleted on other devices and has no
@@ -1339,6 +1453,10 @@ func (fld *Folder) IgnoreLines() (*ListOfStrings, error) {
 
 // This overwrites the ignore file with the selected lines. Note that this should not be used on selective folders
 func (fld *Folder) SetIgnoreLines(lines *ListOfStrings) error {
+	lock := fld.client.selectionLock(fld.FolderID)
+	lock.Lock()
+	defer lock.Unlock()
+
 	selective, modeErr := fld.IsSelective()
 	if modeErr != nil {
 		return modeErr
@@ -1397,9 +1515,14 @@ func (fld *Folder) SetSelectiveGlobalIgnorePatterns(patterns *ListOfStrings) err
 	return err
 }
 
+// Edits the ignore file. The selection lock is held while doing so, therefore `block` must not change the selection itself.
 func (fld *Folder) changeSelection(block func(sel *selection) error) (*ignore.Matcher, error) {
+	lock := fld.client.selectionLock(fld.FolderID)
+	lock.Lock()
+	defer lock.Unlock()
+
 	// Load ignores from file
-	ignores, err := fld.loadIgnores()
+	ignores, err := fld.readIgnores()
 	if err != nil {
 		return nil, err
 	}
@@ -1421,7 +1544,7 @@ func (fld *Folder) changeSelection(block func(sel *selection) error) (*ignore.Ma
 	fld.cachedIgnore.matcher = nil // Purge our cache
 
 	// Delete files if necessary
-	ignores, err = fld.loadIgnores()
+	ignores, err = fld.readIgnores()
 	if err != nil {
 		return nil, err
 	}

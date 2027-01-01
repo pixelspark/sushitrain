@@ -368,7 +368,8 @@ func (sel *selection) selectedPaths() []string {
 	return paths
 }
 
-func (sel *selection) filterSelectedPaths(retain func(string) bool) {
+// Removes the selected paths for which `retain` returns false, and returns how many were removed.
+func (sel *selection) filterSelectedPaths(retain func(string) bool) int {
 	newLines := make([]string, 0)
 
 	for _, pattern := range sel.lines {
@@ -382,7 +383,9 @@ func (sel *selection) filterSelectedPaths(retain func(string) bool) {
 			newLines = append(newLines, pattern)
 		}
 	}
+	removed := len(sel.lines) - len(newLines)
 	sel.lines = newLines
+	return removed
 }
 
 // Escape special characters: https://docs.syncthing.net/users/ignoring.html
