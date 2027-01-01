@@ -336,7 +336,8 @@ struct PhotoBackupSettingsView: View {
 						},
 						set: {
 							photoBackup.maxAgeDays = $0 ? 180 : 0
-						}))
+						})
+				)
 				.onChange(of: photoBackup.maxAgeDays) { _, _ in photoBackup.resetLastSuccessfulChangeToken() }
 			} footer: {
 				Text(
