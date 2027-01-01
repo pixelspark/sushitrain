@@ -36582,6 +36582,52 @@
         }
       }
     },
+    "Some photos or videos could not be saved. They will be retried on the next back-up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige Fotos oder Videos konnten nicht gespeichert werden. Sie werden beim nächsten Backup erneut versucht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunas fotos o videos no se pudieron guardar. Se intentarán de nuevo en la próxima copia de seguridad."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcune foto o video non possono essere salvati. Verranno riprovati al prossimo backup."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部の写真またはビデオが保存できませんでした。次回バックアップ時に再試行されます。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommige foto’s of video’s konden niet worden opgeslagen. Ze worden opnieuw geprobeerd bij de volgende back-up."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Деякі фото чи відео не вдалося зберегти. Вони будуть повторені при наступному резервному копіюванні."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "某些照片或视频无法保存。将在下次备份时重试。"
+          }
+        }
+      }
+    },
     "Sort" : {
       "localizations" : {
         "de" : {
