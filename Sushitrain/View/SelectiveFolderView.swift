@@ -74,7 +74,7 @@ struct SelectiveFolderView: View {
 					await self.update()
 				}
 			}
-			.opacity(selectedPaths.isEmpty ? 0.0 : 1.0)
+			.opacity(selectedPaths.isEmpty || isClearing ? 0.0 : 1.0)
 			.disabled(isLoading || isClearing)
 			#if os(macOS)
 				.formStyle(.grouped)
